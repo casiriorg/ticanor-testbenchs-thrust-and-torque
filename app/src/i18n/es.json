@@ -231,6 +231,7 @@
     "dirty": "Cambios sin guardar en la placa",
     "saved": "Guardado en la EEPROM de la placa.",
     "calibration": "Calibración",
+    "currentCal": "Vigente en el dispositivo",
     "calChannel": "Canal",
     "mass": "Masa en el montaje (g)",
     "capture": "Capturar punto",

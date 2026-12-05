@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { CurveChart, SERIES_COLORS, type Curve } from "../components/CurveChart";
@@ -8,7 +8,7 @@ import { SpectrumPanel } from "../components/SpectrumPanel";
 import { api, errorMessage } from "../services/backend";
 import type { ChannelSeries, CurvePoint, RecordingData, RecordingSummary, Stats } from "../services/types";
 import { useBench } from "../stores/benchStore";
-import { buildRecordingPdf } from "../utils/pdf";
+import { buildRecordingPdf, type ChartImage } from "../utils/pdf";
 import { channelDisplay, formatDuration } from "../utils/units";
 
 const CHANNEL_COLORS: Record<string, string> = { thrust: "#3cb8c6", torque: "#f58518", throttle: "#b279a2" };
@@ -66,6 +66,8 @@ function Detail({ loaded }: { loaded: Loaded }) {
   const [exporting, setExporting] = useState<"pdf" | "csv" | null>(null);
   const run = useBench((s) => s.run);
   const setError = useBench((s) => s.setError);
+  const chartsRef = useRef<HTMLDivElement>(null);
+  const shownChannels = data.channels.filter((c) => c.series.t.length > 0);
 
   useEffect(() => {
     setCursor(duration);
@@ -97,7 +99,14 @@ function Detail({ loaded }: { loaded: Loaded }) {
   const exportPdf = async () => {
     setExporting("pdf");
     try {
-      const bytes = buildRecordingPdf(data, curve, stats, units);
+      // Each channel's chart is already drawn on screen as a <canvas> (uPlot); read it
+      // back as a PNG rather than redrawing anything, so the PDF matches what's shown.
+      const canvases = chartsRef.current ? Array.from(chartsRef.current.querySelectorAll("canvas")) : [];
+      const charts: ChartImage[] = shownChannels.map((c, i) => {
+        const canvas = canvases[i];
+        return { name: c.name, dataUrl: canvas?.toDataURL("image/png") ?? "", width: canvas?.width || 1, height: canvas?.height || 1 };
+      }).filter((c) => c.dataUrl !== "");
+      const bytes = buildRecordingPdf(data, curve, stats, units, charts);
       await api.saveBytes(bytes, `${data.meta.id}.pdf`, "application/pdf", [{ name: "PDF", extensions: ["pdf"] }]);
     } catch (e) {
       setError(errorMessage(e));
@@ -129,7 +138,7 @@ function Detail({ loaded }: { loaded: Loaded }) {
           <button id="export-pdf" disabled={exporting !== null} onClick={() => void exportPdf()}>{exporting === "pdf" ? t("lib.exporting") : t("lib.exportPdf")}</button>
           <button id="export-csv" disabled={exporting !== null} onClick={() => void exportCsv()}>{exporting === "csv" ? t("lib.exporting") : t("lib.exportCsv")}</button>
         </div>
-        {data.channels.filter((c) => c.series.t.length > 0).map((c) => <ReplayChart key={c.key} channel={c} cursor={cursor} recordingId={data.meta.id} />)}
+        <div ref={chartsRef} style={{ display: "grid", gap: 8 }}>{shownChannels.map((c) => <ReplayChart key={c.key} channel={c} cursor={cursor} recordingId={data.meta.id} />)}</div>
       </Section>
 
       <div className="columns">

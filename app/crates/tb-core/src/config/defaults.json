@@ -68,7 +68,7 @@
     },
     "display": { "window_s": 20.0, "smoothing_samples": 1, "mains_filter": "off" },
     "calibration": {
-      "torque_arm_mm": 100.0,
+      "torque_arm_mm": 30.2,
       "force_ratio": 1.0,
       "capture_seconds": 3.0,
       "thrust_points_g": [0, 500, 1000, 2000, 3000],

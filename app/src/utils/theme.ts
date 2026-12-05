@@ -9,7 +9,7 @@ export type Theme = "dark" | "light";
 
 const STORAGE_KEY = "tb-theme";
 const listeners = new Set<(theme: Theme) => void>();
-let current: Theme = "dark";
+let current: Theme = "light";
 
 function isTheme(v: string | null): v is Theme {
   return v === "dark" || v === "light";
@@ -18,9 +18,9 @@ function isTheme(v: string | null): v is Theme {
 function readStored(): Theme {
   try {
     const v = localStorage.getItem(STORAGE_KEY);
-    return isTheme(v) ? v : "dark";
+    return isTheme(v) ? v : "light";
   } catch {
-    return "dark";
+    return "light";
   }
 }
 

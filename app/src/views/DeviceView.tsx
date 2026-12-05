@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { InfoTip } from "../components/InfoTip";
 import { NumberField, Section, SelectField } from "../components/Fields";
 import { api } from "../services/backend";
-import type { CalFit, CalPoint, ChannelDescriptor } from "../services/types";
+import type { CalFit, ChannelDescriptor } from "../services/types";
 import { CHANNEL_FIELD, SENSOR } from "../services/types";
 import { useBench } from "../stores/benchStore";
 
@@ -125,10 +125,14 @@ function Calibration({ channels }: { channels: ChannelDescriptor[] }) {
   const settings = useBench((s) => s.settings)!;
   const save = useBench((s) => s.saveSettings);
   const run = useBench((s) => s.run);
+  const draft = useBench((s) => s.calibrationDraft);
+  const setDraft = useBench((s) => s.setCalibrationDraft);
   const cells = channels.filter((c) => c.sensor_type <= 3);
-  const [channelId, setChannelId] = useState(cells[0]?.id ?? 1);
-  const [mass, setMass] = useState<number | null>(0);
-  const [points, setPoints] = useState<CalPoint[]>([]);
+  // Kept in the store (and localStorage), not local state: it must survive switching
+  // tabs and the computer sleeping, not just re-renders. See `CalibrationDraft`.
+  const channelId = draft?.channelId ?? cells[0]?.id ?? 1;
+  const mass = draft?.mass ?? 0;
+  const points = draft?.points ?? [];
   const [fit, setFit] = useState<CalFit | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -139,14 +143,14 @@ function Calibration({ channels }: { channels: ChannelDescriptor[] }) {
   const suggested = kind === "torque" ? settings.calibration.torque_points_g : settings.calibration.thrust_points_g;
   const geometry = (patch: Partial<typeof settings.calibration>) => void save({ ...settings, calibration: { ...settings.calibration, ...patch } });
 
+  const selectChannel = (id: number) => setDraft({ channelId: id, mass: 0, points: [] });
+  const setMass = (v: number | null) => setDraft({ channelId, mass: v, points });
+
   useEffect(() => {
-    setPoints([]);
-    setFit(null);
     setDone(false);
-  }, [channelId]);
-  useEffect(() => {
     if (points.length < 2) return setFit(null);
     api.fitCalibration(points).then(setFit).catch(() => setFit(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [points]);
 
   const capture = async () => {
@@ -154,24 +158,36 @@ function Calibration({ channels }: { channels: ChannelDescriptor[] }) {
     setBusy(true);
     const point = await run(() => api.captureCalibrationPoint(channelId, kind, mass));
     setBusy(false);
-    if (point) setPoints((p) => [...p.filter((x) => x.mass_g !== point.mass_g), point].sort((a, b) => a.mass_g - b.mass_g));
+    if (point) setDraft({ channelId, mass, points: [...points.filter((x) => x.mass_g !== point.mass_g), point].sort((a, b) => a.mass_g - b.mass_g) });
   };
 
   const apply = async () => {
     const applied = await run(() => api.applyCalibration(channelId, points));
-    if (applied) setDone(true);
+    // Applied means it is now safely on the device (EEPROM); the draft has done its job.
+    if (applied) {
+      setDone(true);
+      setDraft(null);
+    }
   };
 
   if (!channel) return null;
   return (
     <>
       <div className="form-grid">
-        <SelectField id="cal-channel" label={t("device.calChannel")} value={channelId} options={cells.map((c) => ({ value: c.id, label: c.name }))} onChange={(v) => v && setChannelId(v)} />
+        <SelectField id="cal-channel" label={t("device.calChannel")} value={channelId} options={cells.map((c) => ({ value: c.id, label: c.name }))} onChange={(v) => v && selectChannel(v)} />
         {kind === "torque"
           ? <NumberField id="cal-arm" label={t("device.calArm")} value={settings.calibration.torque_arm_mm} onChange={(v) => v && geometry({ torque_arm_mm: v })} />
           : <NumberField id="cal-ratio" label={t("device.forceRatio")} value={settings.calibration.force_ratio} onChange={(v) => v && geometry({ force_ratio: v })} />}
         <label className="field"><span>{t("device.gravity")}</span><input value={settings.gravity} readOnly /></label>
       </div>
+      <p className="muted small">
+        {t("device.currentCal")}:{" "}
+        {channel.calibrated ? (
+          <>{t("device.scale")} <strong>{channel.scale.toFixed(1)}</strong> · {t("device.offset")} <strong>{channel.offset}</strong> · {new Date(channel.cal_time * 1000).toLocaleDateString()}</>
+        ) : (
+          <em className="warn">{t("device.nominal")}</em>
+        )}
+      </p>
       <div className="row tight">
         <NumberField id="cal-mass" label={t("device.mass")} value={mass} onChange={setMass} />
         <button id="cal-capture" className="primary" disabled={busy || mass === null} onClick={() => void capture()}>{busy ? t("device.capturing") : t("device.capture")}</button>
@@ -203,7 +219,7 @@ function Calibration({ channels }: { channels: ChannelDescriptor[] }) {
       <div className="row">
         {done && <span className="small">{t("device.calApplied")}</span>}
         <span className="grow" />
-        <button disabled={points.length === 0} onClick={() => setPoints([])}>{t("device.clear")}</button>
+        <button disabled={points.length === 0} onClick={() => setDraft({ channelId, mass, points: [] })}>{t("device.clear")}</button>
         <button id="cal-apply" className="primary" disabled={!fit} onClick={() => void apply()}>{t("device.applyCal")}</button>
       </div>
     </>

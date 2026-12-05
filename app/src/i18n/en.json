@@ -231,6 +231,7 @@
     "dirty": "Unsaved changes on the board",
     "saved": "Saved to the board's EEPROM.",
     "calibration": "Calibration",
+    "currentCal": "Current on device",
     "calChannel": "Channel",
     "mass": "Mass on the fixture (g)",
     "capture": "Capture point",

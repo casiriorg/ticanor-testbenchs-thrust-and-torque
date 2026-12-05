@@ -59,7 +59,7 @@ export function SettingsView() {
         <div className="form-grid">
           <SelectField id="s-force" label={t("settings.force")} value={draft.units.force} options={[{ value: "gf" as const, label: "gf" }, { value: "kgf" as const, label: "kgf" }, { value: "n" as const, label: "N" }]} onChange={(v) => v && edit({ units: { ...draft.units, force: v } })} />
           <SelectField id="s-torque" label={t("settings.torque")} value={draft.units.torque} options={[{ value: "nm" as const, label: "N·m" }, { value: "nmm" as const, label: "N·mm" }]} onChange={(v) => v && edit({ units: { ...draft.units, torque: v } })} />
-          <NumberField id="s-gravity" label={t("settings.gravity")} value={draft.gravity} step={0.0001} onChange={(v) => v && edit({ gravity: v })} />
+          <NumberField id="s-gravity" label={t("settings.gravity")} value={draft.gravity} onChange={(v) => v && edit({ gravity: v })} />
         </div>
       </Section>
 

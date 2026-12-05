@@ -17,7 +17,7 @@ const settings: AppSettings = {
   csv: { column_naming: "name", include_raw: true },
   safety: { max_throttle: 0.6, max_rise_per_s: 0.5, max_thrust_n: 12, max_torque_nm: 0.6, ui_timeout_ms: 1500 },
   display: { window_s: 20, smoothing_samples: 1, mains_filter: "off" },
-  calibration: { torque_arm_mm: 100, force_ratio: 1, capture_seconds: 3, thrust_points_g: [0, 500, 1000, 2000, 3000], torque_points_g: [0, 100, 200, 500] },
+  calibration: { torque_arm_mm: 30.2, force_ratio: 1, capture_seconds: 3, thrust_points_g: [0, 500, 1000, 2000, 3000], torque_points_g: [0, 100, 200, 500] },
   tare_max_age_min: 10, channel_names: {}, channel_load_cell: { "1": "bar_10kg", "2": "bar_10kg" },
 };
 

@@ -1,6 +1,6 @@
-// A basic, text-only PDF summary of one recording: metadata, per-channel
-// statistics, the event log and the throttle curve. Chart images are a
-// separate concern (each chart has its own "save as PNG/JPEG" button).
+// A PDF summary of one recording: metadata, the setup (motor/propeller/ESC/battery/test
+// conditions), per-channel statistics, the event log, the throttle curve, and a rendered
+// image of each channel's chart.
 
 import { jsPDF } from "jspdf";
 
@@ -8,9 +8,31 @@ import type { AppSettings, CurvePoint, RecordingData, Stats } from "../services/
 import { channelDisplay, formatDuration } from "./units";
 
 const MARGIN = 40;
+const PAGE_WIDTH = 595; // A4 at 72pt/in, minus nothing (doc.internal.pageSize could differ slightly by jsPDF version)
 const PAGE_BOTTOM = 780;
 
-export function buildRecordingPdf(data: RecordingData, curve: CurvePoint[], stats: Record<string, Stats | null>, units: AppSettings["units"]): Uint8Array {
+/** One channel's rendered chart, captured from its on-screen canvas. */
+export interface ChartImage {
+  /** Channel name, used as the image's caption. */
+  name: string;
+  /** PNG data URL of the chart as currently drawn on screen. */
+  dataUrl: string;
+  /** The source canvas's pixel size, to keep the embedded image's aspect ratio. */
+  width: number;
+  height: number;
+}
+
+function naOrNum(value: number | null, suffix: string, digits = 0): string | null {
+  return value === null ? null : `${value.toFixed(digits)}${suffix}`;
+}
+
+export function buildRecordingPdf(
+  data: RecordingData,
+  curve: CurvePoint[],
+  stats: Record<string, Stats | null>,
+  units: AppSettings["units"],
+  charts: ChartImage[] = [],
+): Uint8Array {
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   let y = MARGIN;
 
@@ -20,8 +42,8 @@ export function buildRecordingPdf(data: RecordingData, curve: CurvePoint[], stat
     doc.text(text, MARGIN, y);
     y += gap;
   };
-  const ensureRoom = () => {
-    if (y > PAGE_BOTTOM) {
+  const ensureRoom = (needed = 0) => {
+    if (y + needed > PAGE_BOTTOM) {
       doc.addPage();
       y = MARGIN;
     }
@@ -32,12 +54,21 @@ export function buildRecordingPdf(data: RecordingData, curve: CurvePoint[], stat
     line(text, 12, true, 18);
   };
 
-  line(`ThrustBench recording: ${data.meta.id}`, 15, true, 22);
+  line(`Ticanor Testbench recording: ${data.meta.id}`, 15, true, 22);
   line(`Started ${new Date(data.meta.started_at).toLocaleString()} · duration ${formatDuration(data.meta.duration_s)} · state ${data.meta.state}`);
-  const motor = [data.setup.motor.brand, data.setup.motor.model].filter(Boolean).join(" ") || "—";
-  const propeller = [data.setup.propeller.brand, data.setup.propeller.diameter_in ? `${data.setup.propeller.diameter_in} in` : ""].filter(Boolean).join(" ") || "—";
-  line(`Motor: ${motor}     Propeller: ${propeller}`);
-  if (data.setup.test.notes) line(`Notes: ${data.setup.test.notes}`);
+
+  const { motor, propeller, esc, battery, test } = data.setup;
+  const motorLine = [motor.brand, motor.model].filter(Boolean).join(" ") || "—";
+  const propLine = [propeller.brand, propeller.diameter_in ? `${propeller.diameter_in} in` : ""].filter(Boolean).join(" ") || "—";
+  line(`Motor: ${motorLine}     Propeller: ${propLine}`);
+
+  const escLine = [esc.brand, esc.model, esc.protocol].filter(Boolean).join(" ") || "—";
+  const batteryBits = [battery.chemistry, battery.cells ? `${battery.cells}S` : null, naOrNum(battery.capacity_mah, " mAh"), naOrNum(battery.start_voltage, " V", 2)].filter(Boolean);
+  line(`ESC: ${escLine}     Battery: ${batteryBits.length > 0 ? batteryBits.join(" ") : "—"}`);
+
+  const conditions = [test.operator ? `Operator: ${test.operator}` : null, naOrNum(test.ambient_temp_c, " °C ambient"), naOrNum(test.altitude_m, " m altitude")].filter(Boolean);
+  if (conditions.length > 0) line(conditions.join("     "));
+  if (test.notes) line(`Notes: ${test.notes}`);
 
   heading("Statistics");
   for (const c of data.channels) {
@@ -76,6 +107,20 @@ export function buildRecordingPdf(data: RecordingData, curve: CurvePoint[], stat
         ].join(""),
         9,
       );
+    }
+  }
+
+  if (charts.length > 0) {
+    const width = PAGE_WIDTH - MARGIN * 2;
+    for (const c of charts) {
+      const height = width * (c.height / c.width);
+      // A whole chart (caption + image) always starts on a page that has room for all
+      // of it, rather than splitting it across a page break. 30 covers `heading`'s own
+      // vertical advance (an 8pt gap plus its 18pt line height).
+      ensureRoom(30 + height + 10);
+      heading(c.name);
+      doc.addImage(c.dataUrl, "PNG", MARGIN, y, width, height);
+      y += height + 10;
     }
   }
 

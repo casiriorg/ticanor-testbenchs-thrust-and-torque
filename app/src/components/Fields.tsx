@@ -1,5 +1,6 @@
 // Small labelled inputs shared by the forms.
 
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
 import { InfoTip } from "./InfoTip";
@@ -31,19 +32,42 @@ export function TextField({ label, id, value, onChange, hint, info }: BaseProps 
   );
 }
 
-/** Numeric input where an empty box means "unknown" (null). */
-export function NumberField({ label, id, value, onChange, hint, info, step }: BaseProps & { value: number | null; onChange: (v: number | null) => void; step?: number }) {
+/**
+ * Matches a (possibly incomplete) decimal number, accepting either "." or "," as the
+ * separator. A plain `<input type="number">` only accepts ".", but on a Spanish Windows
+ * keyboard layout the numpad's decimal key commonly sends "," instead (it follows the
+ * regional number format, not the physical key), which made every such field silently
+ * refuse decimals. Kept as its own text input (not type="number") so this is enforced
+ * here instead of at the mercy of the browser's locale-dependent parsing.
+ */
+const PARTIAL_NUMBER = /^-?\d*[.,]?\d*$/;
+
+function formatNumber(value: number | null): string {
+  return value === null ? "" : String(value);
+}
+
+/** Numeric input where an empty box means "unknown" (null). Accepts "," or "." as the
+ * decimal separator (see `PARTIAL_NUMBER`). */
+export function NumberField({ label, id, value, onChange, hint, info }: BaseProps & { value: number | null; onChange: (v: number | null) => void }) {
+  const [text, setText] = useState(() => formatNumber(value));
+  // Re-sync when the value changes from outside (e.g. loaded from the device or
+  // settings); harmless while the user is mid-keystroke, since committing the same
+  // number back does not change `value` and so does not re-run this effect.
+  useEffect(() => setText(formatNumber(value)), [value]);
+
+  const handleChange = (raw: string) => {
+    if (!PARTIAL_NUMBER.test(raw)) return; // stray character: leave the field as it was
+    setText(raw);
+    if (raw === "") return onChange(null);
+    if (/[-.,]$/.test(raw)) return; // incomplete ("-", "12.", "12,"): wait for more digits
+    const parsed = Number(raw.replace(",", "."));
+    if (!Number.isNaN(parsed)) onChange(parsed);
+  };
+
   return (
     <label className="field" htmlFor={id}>
       <Label label={label} info={info} />
-      <input
-        id={id}
-        type="number"
-        step={step ?? "any"}
-        value={value ?? ""}
-        placeholder={hint}
-        onChange={(e) => onChange(e.target.value === "" || Number.isNaN(e.target.valueAsNumber) ? null : e.target.valueAsNumber)}
-      />
+      <input id={id} type="text" inputMode="decimal" value={text} placeholder={hint} onChange={(e) => handleChange(e.target.value)} />
     </label>
   );
 }

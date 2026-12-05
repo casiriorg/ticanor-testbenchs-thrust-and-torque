@@ -46,7 +46,9 @@ export function LineChart({ x, lines, height = 180, xLabel, yLabel, exportName }
         width: element.clientWidth || 600,
         height,
         scales: { x: { time: false } },
-        legend: { show: lines.length > 1 },
+        // Always on: this is what shows the exact value (and, via the first row, the
+        // exact x/time) under the cursor as you hover, not just for multi-line charts.
+        legend: { show: true },
         cursor: { drag: { x: true, y: false } },
         series: [{ label: xLabel ?? "x" }, ...lines.map((l) => ({ label: l.label, stroke: l.color, width: l.width ?? 1.5, dash: l.dash, points: { show: false } }))],
         axes: [{ ...axis, label: xLabel, labelSize: xLabel ? 18 : 0 }, { ...axis, label: yLabel, labelSize: yLabel ? 18 : 0, size: 56 }],

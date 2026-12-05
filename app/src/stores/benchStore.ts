@@ -5,11 +5,45 @@ import { create } from "zustand";
 
 import i18n from "../i18n";
 import { api, errorMessage } from "../services/backend";
-import type { Alarm, AppSettings, BenchSnapshot, Reference } from "../services/types";
+import type { Alarm, AppSettings, BenchSnapshot, CalPoint, Reference } from "../services/types";
 import { liveBuffer } from "./liveBuffer";
 
 /** How often the window tells the core it is alive (dead-man check). */
 const UI_HEARTBEAT_MS = 300;
+
+/**
+ * In-progress (not yet applied) calibration capture, kept in `localStorage` rather than
+ * component state: it used to live as `useState` inside the Device view's Calibration
+ * component, so it was wiped by switching tabs (the component unmounts) and, on Windows,
+ * by the computer sleeping (the webview's GPU context is lost on resume often enough that
+ * it reloads the page). The already-applied scale/offset is safe either way, since that is
+ * written to the device's EEPROM; this is only the not-yet-confirmed points table.
+ */
+export interface CalibrationDraft {
+  channelId: number;
+  mass: number | null;
+  points: CalPoint[];
+}
+
+const CAL_DRAFT_KEY = "tb-calibration-draft";
+
+function readCalibrationDraft(): CalibrationDraft | null {
+  try {
+    const raw = localStorage.getItem(CAL_DRAFT_KEY);
+    return raw ? (JSON.parse(raw) as CalibrationDraft) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCalibrationDraft(draft: CalibrationDraft | null) {
+  try {
+    if (draft) localStorage.setItem(CAL_DRAFT_KEY, JSON.stringify(draft));
+    else localStorage.removeItem(CAL_DRAFT_KEY);
+  } catch {
+    // Private browsing or a blocked store: the draft just won't survive a restart.
+  }
+}
 
 /**
  * Guards `init()` against React StrictMode's deliberate double-invoke of
@@ -31,6 +65,8 @@ interface BenchStore {
   activeAlarms: Alarm[];
   /** Last failed action, shown as a banner until dismissed. */
   error: string | null;
+  /** In-progress calibration capture; survives tab switches and a webview reload. */
+  calibrationDraft: CalibrationDraft | null;
 
   init(): Promise<void>;
   dismissAlarm(id: number): void;
@@ -38,6 +74,7 @@ interface BenchStore {
   /** Runs a backend action and surfaces its failure in the banner. */
   run<T>(action: () => Promise<T>): Promise<T | undefined>;
   saveSettings(next: AppSettings): Promise<boolean>;
+  setCalibrationDraft(next: CalibrationDraft | null): void;
 }
 
 export const useBench = create<BenchStore>((set, get) => ({
@@ -47,6 +84,7 @@ export const useBench = create<BenchStore>((set, get) => ({
   reference: null,
   activeAlarms: [],
   error: null,
+  calibrationDraft: readCalibrationDraft(),
 
   async init() {
     if (initStarted) return;
@@ -88,6 +126,10 @@ export const useBench = create<BenchStore>((set, get) => ({
 
   dismissAlarm: (id) => set((s) => ({ activeAlarms: s.activeAlarms.filter((a) => a.id !== id) })),
   setError: (error) => set({ error }),
+  setCalibrationDraft(next) {
+    writeCalibrationDraft(next);
+    set({ calibrationDraft: next });
+  },
 
   async run(action) {
     try {
