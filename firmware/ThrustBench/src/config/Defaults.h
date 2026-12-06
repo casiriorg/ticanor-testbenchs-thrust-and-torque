@@ -25,8 +25,9 @@ constexpr uint8_t kHx711RateSps = 80;                // module strapped for 80 S
 constexpr uint8_t kHx711RatePin = 255;               // 255 = RATE not wired
 
 // Distance from the motor axis to the point where the torque rod pushes the
-// torque cell. Only used to derive the nominal torque scale below.
-constexpr float kTorqueArmMm = 40.0f;
+// torque cell. Only used to derive the nominal torque scale below. 30.5 mm is
+// the BP1 head's CAD value (docs/hardware.md).
+constexpr float kTorqueArmMm = 30.5f;
 
 // Nominal scale derived from the HX711 transfer function:
 //   counts = (mV/V) * 1e-3 * gain * 2^24
