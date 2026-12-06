@@ -28,7 +28,8 @@ function ChannelRow({ channel }: { channel: ChannelDescriptor }) {
   const settings = useBench((s) => s.settings);
   const save = useBench((s) => s.saveSettings);
   const [profileId, setProfileId] = useState(settings?.channel_load_cell[String(channel.id)] ?? profiles[0]?.id ?? "");
-  const [arm, setArm] = useState<number | null>(40);
+  // Lever arm of the BP1 head: torque axis to the M4 transmission rod (docs/hardware.md).
+  const [arm, setArm] = useState<number | null>(30.5);
   const isTorque = channel.sensor_type === SENSOR.torque;
   const set = (field: number, value: number) => void run(() => api.setChannelParam(channel.id, field, "u32", value));
 
@@ -58,7 +59,7 @@ function ChannelRow({ channel }: { channel: ChannelDescriptor }) {
           <select aria-label={t("device.cellProfile")} value={profileId} onChange={(e) => setProfileId(e.target.value)}>
             {profiles.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
           </select>
-          {isTorque && <input type="number" className="short" aria-label={t("device.torqueArm")} title={t("device.torqueArm")} value={arm ?? ""} onChange={(e) => setArm(Number.isNaN(e.target.valueAsNumber) ? null : e.target.valueAsNumber)} />}
+          {isTorque && <input type="number" step={0.1} className="short" aria-label={t("device.torqueArm")} title={t("device.torqueArm")} value={arm ?? ""} onChange={(e) => setArm(Number.isNaN(e.target.valueAsNumber) ? null : e.target.valueAsNumber)} />}
           <button title={t("device.applyProfileInfo")} onClick={() => void applyProfile()}>{t("device.applyProfile")}</button>
         </div>
       </td>

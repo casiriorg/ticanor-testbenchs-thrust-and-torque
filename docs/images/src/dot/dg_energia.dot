@@ -1,0 +1,9 @@
+digraph G { rankdir=TB; ranksep=0.3; graph [fontname="Liberation Sans", fontsize=13, bgcolor="white", pad=0.25, nodesep=0.35, ranksep=0.45];
+ node [fontname="Liberation Sans", fontsize=12, shape=box, style="rounded,filled", fillcolor="white", color="#444444", penwidth=1.2, margin="0.15,0.07"];
+ edge [fontname="Liberation Sans", fontsize=10.5, color="#555555", arrowsize=0.7];
+
+ bat [label="Batería\nP_bat = V · I"]; esc [label="ESC\nη_ESC"]; mot [label="Motor\nη_m = Q·ω / P_e"]; prop [label="Hélice\nFM = P_ideal / (Q·ω)"]; air [label="Flujo de aire\nP_ideal = T^1.5 / √(2ρA)", shape=ellipse];
+ bat -> esc [label="P_e (eléctrica)"]; esc -> mot [label="P_e,m (trifásica)"]; mot -> prop [label="P_mec = Q · ω"]; prop -> air [label="T"];
+ meas [label="Medido en el banco:\nT, Q (celdas)\nω (IR), V, I (PM03D)", shape=note, fillcolor="#f7f7f7"];
+ meas -> mot [style=dotted, arrowhead=none]; meas -> prop [style=dotted, arrowhead=none];
+}

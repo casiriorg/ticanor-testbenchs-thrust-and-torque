@@ -1,11 +1,11 @@
 # Analysis and library extras
 
 - **Order analysis.** With RPM: amplitude at 1×, 2× and blade-pass frequency against speed; waterfall plot.
-- **Efficiency.** g/W, propeller and motor efficiency once voltage, current and RPM exist.
+- **Efficiency.** g/W, propeller and motor efficiency (version 1.3, with the PM03D and the RPM sensor; also in the
+  Tyto-compatible export, `tyto-export.md`).
 - **Step response.** Rise time and overshoot from the built-in "Step response" profile.
 - **Hysteresis.** Up and down ramps overlaid, from the "Slow ramp" profile.
-- **Profile editor.** Profiles are JSON (`tb_core::profile::Profile`); the UI only offers the built-in ones.
-  Add loading from and saving to `<data folder>/profiles/*.json` and a simple step editor.
+- **Profile editor.** Specified in `throttle-profiles.md` (version 1.3).
 - **Library management.** Rename, delete (to a trash folder), edit `setup.json` afterwards, export a selection.
 - **Parts catalogue.** Saved motors, propellers and ESCs to pick from in the set-up form
   (today the form remembers only the last set-up).
