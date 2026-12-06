@@ -31,14 +31,9 @@
   "driver": {
     "title": "How will the ESC be controlled?",
     "question": "Choose before anything can be armed. You can change it later while disarmed.",
-    "fcDetected": "A flight controller was detected on {{port}}.",
     "nano_pwm": {
       "name": "Acquisition board (PWM)",
       "desc": "The board generates the ESC signal on pin D9. Throttle and measurements share one clock. Recommended."
-    },
-    "mavlink": {
-      "name": "Flight controller (MAVLink)",
-      "desc": "Commands the motor through PX4's actuator test. Tests the real flight stack."
     },
     "manual": {
       "name": "Manual",

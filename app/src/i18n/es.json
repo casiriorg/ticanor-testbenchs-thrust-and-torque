@@ -31,14 +31,9 @@
   "driver": {
     "title": "¿Cómo se va a controlar el ESC?",
     "question": "Elige antes de poder armar. Puedes cambiarlo después, con la salida desarmada.",
-    "fcDetected": "Se detectó una controladora de vuelo en {{port}}.",
     "nano_pwm": {
       "name": "Placa de adquisición (PWM)",
       "desc": "La placa genera la señal del ESC en el pin D9. Acelerador y mediciones comparten reloj. Recomendado."
-    },
-    "mavlink": {
-      "name": "Controladora de vuelo (MAVLink)",
-      "desc": "Comanda el motor con la prueba de actuadores de PX4. Prueba el stack real de vuelo."
     },
     "manual": {
       "name": "Manual",

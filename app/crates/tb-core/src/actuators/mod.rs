@@ -4,8 +4,6 @@
 //! is behind it. To add another (for example DShot through a different
 //! board), implement the trait and add a `DriverKind`.
 
-pub mod mavlink;
-
 use crate::device::SessionHandle;
 use crate::domain::{ActuatorState, DriverKind};
 use crate::error::{Error, Result};

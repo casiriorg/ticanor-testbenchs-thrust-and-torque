@@ -20,7 +20,6 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::Receiver;
 use serde::Serialize;
 
-use crate::actuators::mavlink::MavlinkDriver;
 use crate::actuators::{ManualDriver, NanoPwmDriver, ThrottleDriver};
 use crate::analysis::stats::{mean, std_dev};
 use crate::calibration::{reference_value, CalFit, CalPoint, ReferenceKind};
@@ -299,34 +298,18 @@ impl Inner {
                 Ok(Box::new(NanoPwmDriver::new(connection.session.clone())))
             }
             DriverKind::Manual => Ok(Box::new(ManualDriver)),
-            DriverKind::Mavlink => {
-                let port = self
-                    .driver_options
-                    .iter()
-                    .find(|o| o.kind == DriverKind::Mavlink && o.available)
-                    .map(|o| o.detail.clone())
-                    .ok_or_else(|| Error::Invalid("no flight controller was detected".into()))?;
-                Ok(Box::new(MavlinkDriver::connect(&port)?))
-            }
         }
     }
 }
 
-fn driver_options(device: &DeviceInfo, ports: &[PortCandidate]) -> Vec<DriverOption> {
+fn driver_options(device: &DeviceInfo) -> Vec<DriverOption> {
     let has_pwm = device.capabilities & capability::PWM_ACTUATOR != 0;
-    let flight_controller = ports.iter().find(|p| p.role == PortRole::FlightController);
     vec![
         DriverOption {
             kind: DriverKind::NanoPwm,
             available: has_pwm,
             detail: if has_pwm { "D9".into() } else { "not supported by this firmware".into() },
             experimental: false,
-        },
-        DriverOption {
-            kind: DriverKind::Mavlink,
-            available: flight_controller.is_some(),
-            detail: flight_controller.map(|p| p.port.clone()).unwrap_or_default(),
-            experimental: true,
         },
         DriverOption { kind: DriverKind::Manual, available: true, detail: String::new(), experimental: false },
     ]
@@ -491,7 +474,7 @@ impl Bench {
                     Some(lost_at) if inner.latest_t > 0.0 => inner.latest_t + lost_at.elapsed().as_secs_f64(),
                     _ => 0.0,
                 };
-                inner.driver_options = driver_options(&device, &if simulator { Vec::new() } else { list_ports() });
+                inner.driver_options = driver_options(&device);
                 let defaults_loaded = device.defaults_loaded;
                 inner.connection = Some(Connection { session, events, simulated: simulator, device, time_offset });
                 inner.connection_state = ConnectionState::Connected { port };

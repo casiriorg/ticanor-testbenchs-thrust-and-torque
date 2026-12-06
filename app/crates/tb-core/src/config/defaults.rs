@@ -18,7 +18,6 @@ pub struct UsbId {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UsbIds {
     pub acquisition_board: Vec<UsbId>,
-    pub flight_controller: Vec<UsbId>,
 }
 
 /// Maps a sensor type code from the wire to a stable key and display text.

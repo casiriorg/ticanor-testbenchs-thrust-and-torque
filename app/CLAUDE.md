@@ -89,8 +89,8 @@ the window, and threshold trips on incoming samples). Both must be understood to
 throttle- or arming-related; the PC side is pure logic with injected `Instant`s, so it is unit tested without I/O.
 
 **`ThrottleDriver` trait** (`actuators/mod.rs`) abstracts how the ESC is commanded: `NanoPwmDriver` (board PWM,
-firmware owns the safety state machine), `MavlinkDriver` (experimental, through a PX4 flight controller),
-`ManualDriver` (operator uses other equipment; app only records). `Bench` talks only to the trait.
+firmware owns the safety state machine), `ManualDriver` (operator uses other equipment; app only records). `Bench`
+talks only to the trait.
 
 **`Transport` trait** (`transport/mod.rs`) abstracts the byte link: `SerialTransport` vs the in-process `SimDevice`.
 This is what lets the whole bench run and be tested with no hardware attached.

@@ -1,7 +1,7 @@
 // Data shapes exchanged with the Rust core. They mirror the `serde` output
 // of the types in app/crates/tb-core; keep both sides in sync.
 
-export type DriverKind = "nano_pwm" | "mavlink" | "manual";
+export type DriverKind = "nano_pwm" | "manual";
 export type ActuatorState = "disarmed" | "armed" | "e_stop" | "failsafe";
 
 export type ConnectionState =
@@ -259,7 +259,7 @@ export interface PortCandidate {
   vid: number | null;
   pid: number | null;
   product: string | null;
-  role: "acquisition_board" | "flight_controller" | "unknown";
+  role: "acquisition_board" | "unknown";
 }
 
 export interface RawCapture {

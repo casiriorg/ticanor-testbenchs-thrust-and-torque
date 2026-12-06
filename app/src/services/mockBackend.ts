@@ -80,7 +80,6 @@ function snapshot(): BenchSnapshot {
     link: { frames_received: Math.round(clock * 220), frames_lost: 0, decode_errors: 0 },
     driver, driver_options: [
       { kind: "nano_pwm", available: true, detail: "D9", experimental: false },
-      { kind: "mavlink", available: false, detail: "", experimental: true },
       { kind: "manual", available: true, detail: "", experimental: false },
     ],
     actuator: connected ? actuator : null, setpoint,
@@ -221,7 +220,7 @@ export const mockBackend: Backend = {
   async connectSimulator() { connected = true; },
   async connectPort() { connected = true; },
   async disconnect() { need(actuator !== "armed", "disarm before disconnecting"); need(!recording, "stop the recording before disconnecting"); connected = false; driver = null; },
-  async selectDriver(kind) { need(actuator !== "armed", "disarm before changing the throttle mode"); need(kind !== "mavlink", "no flight controller was detected", "invalid"); driver = kind; },
+  async selectDriver(kind) { need(actuator !== "armed", "disarm before changing the throttle mode"); driver = kind; },
   async arm(confirmed) {
     need(driver === "nano_pwm", "the selected throttle mode cannot command the ESC");
     need(actuator === "disarmed", "not in a state that can be armed");
