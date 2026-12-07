@@ -94,6 +94,19 @@ pub struct AppSettings {
     /// string), used to show that profile's `safe_max_kgf` in the monitor.
     /// Set when the operator applies a profile from the Device view.
     pub channel_load_cell: BTreeMap<String, String>,
+    /// Non-linearity (% of span) from each channel's last base calibration
+    /// (channel id as a string), set by `apply_calibration`. Used as a
+    /// floor for the one-point check's tolerance.
+    #[serde(default)]
+    pub channel_nonlinearity_pct: BTreeMap<String, f64>,
+    /// One-point check tolerance, as a percentage of the applied reference
+    /// value; the channel's own non-linearity overrides it when larger.
+    #[serde(default = "default_check_tolerance_pct")]
+    pub check_tolerance_pct: f64,
+}
+
+fn default_check_tolerance_pct() -> f64 {
+    0.5
 }
 
 impl Default for AppSettings {
@@ -121,6 +134,9 @@ impl AppSettings {
         }
         if !(self.calibration.force_ratio > 0.0) || !(self.calibration.torque_arm_mm > 0.0) {
             return Err(Error::Invalid("calibration geometry must be positive".into()));
+        }
+        if !(self.check_tolerance_pct > 0.0) {
+            return Err(Error::Invalid("check_tolerance_pct must be positive".into()));
         }
         Ok(())
     }

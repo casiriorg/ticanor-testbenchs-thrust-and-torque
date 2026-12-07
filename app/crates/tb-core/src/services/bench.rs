@@ -10,7 +10,7 @@
 //! connecting (several seconds while the board boots) and emergency stop,
 //! which uses its own handle so it can never wait for anything else.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -22,7 +22,7 @@ use serde::Serialize;
 
 use crate::actuators::{ManualDriver, NanoPwmDriver, ThrottleDriver};
 use crate::analysis::stats::{mean, std_dev};
-use crate::calibration::{reference_value, CalFit, CalPoint, ReferenceKind};
+use crate::calibration::{self, reference_value, CalFit, CalPoint, CheckPointResult, ReferenceKind};
 use crate::config::{defaults, AppSettings, SettingsStore};
 use crate::device::{start_session, LinkStats, SessionEvent, SessionHandle};
 use crate::domain::{ActuatorState, ChannelDescriptor, DeviceInfo, DeviceStatus, DriverKind, Sample};
@@ -121,6 +121,8 @@ pub struct BenchSnapshot {
     pub profile: Option<ProfileStatus>,
     /// Seconds since the last tare, if any was done this session.
     pub tare_age_s: Option<f64>,
+    /// Last one-point check per channel id, this session.
+    pub last_checks: BTreeMap<u8, CheckPointResult>,
     pub alarms: Vec<Alarm>,
 }
 
@@ -180,6 +182,7 @@ struct Inner {
     last_sent_setpoint: Option<(f64, Instant)>,
     setpoint2: f64,
     last_sent_setpoint2: Option<(f64, Instant)>,
+    last_checks: BTreeMap<u8, CheckPointResult>,
     recorder: Option<Recorder>,
     profile: Option<(Profile, Instant)>,
     capture: Option<Capture>,
@@ -295,6 +298,7 @@ impl Inner {
                 total_s: p.total_duration(),
             }),
             tare_age_s: self.tare_at.map(|t| t.elapsed().as_secs_f64()),
+            last_checks: self.last_checks.clone(),
             alarms: self.alarms.iter().cloned().collect(),
         }
     }
@@ -311,6 +315,34 @@ impl Inner {
             DriverKind::Manual => Ok(Box::new(ManualDriver)),
         }
     }
+}
+
+/// Appends one line to `<dir>/checks.csv`, creating the file and its header
+/// if needed. Used when a one-point check runs with nothing recording.
+fn append_check_log(dir: &std::path::Path, result: &CheckPointResult) -> std::io::Result<()> {
+    use std::io::Write;
+    std::fs::create_dir_all(dir)?;
+    let path = dir.join("checks.csv");
+    let is_new = !path.exists();
+    let mut file = std::fs::OpenOptions::new().create(true).append(true).open(path)?;
+    if is_new {
+        writeln!(file, "time,channel,mass_g,geometry,reference,reading,difference,difference_pct,tolerance_pct,pass,cal_time")?;
+    }
+    writeln!(
+        file,
+        "{},{},{},{},{},{},{},{},{},{},{}",
+        result.time,
+        result.channel,
+        result.mass_g,
+        result.geometry,
+        result.reference,
+        result.reading,
+        result.difference,
+        result.difference_pct,
+        result.tolerance_pct,
+        result.pass,
+        result.cal_time
+    )
 }
 
 fn driver_options(device: &DeviceInfo) -> Vec<DriverOption> {
@@ -366,6 +398,7 @@ impl Bench {
             last_sent_setpoint: None,
             setpoint2: 0.0,
             last_sent_setpoint2: None,
+            last_checks: BTreeMap::new(),
             recorder: None,
             profile: None,
             capture: None,
@@ -1080,8 +1113,74 @@ impl Bench {
         session.set_param(channel, channel_field::CAL_TIME, now.to_le_bytes())?;
         session.save_config()?;
         self.refresh_channels(&session)?;
-        self.lock().tare_at = Some(Instant::now());
+        let mut inner = self.lock();
+        inner.tare_at = Some(Instant::now());
+        let mut settings = inner.settings.clone();
+        settings.channel_nonlinearity_pct.insert(channel.to_string(), fit.nonlinearity_pct);
+        if let Err(e) = inner.settings_store.save(&settings) {
+            log::warn!("could not persist the channel's non-linearity: {e}");
+        } else {
+            inner.settings = settings;
+        }
         Ok(())
+    }
+
+    /// Hangs a known mass and compares the reading with the reference,
+    /// without changing the channel's calibration. Refused while armed.
+    pub fn check_point(&self, channel: u8, mass_g: f64, geometry: Option<f64>) -> Result<CheckPointResult> {
+        if self.lock().is_armed() {
+            return Err(Error::Safety("disarm before checking a point".into()));
+        }
+        let session = self.session()?;
+        let descriptor = session.channels().into_iter().find(|c| c.id == channel).ok_or_else(|| Error::Invalid("unknown channel".into()))?;
+        let kind = if descriptor.sensor_type == sensor::LOAD_CELL_TORQUE { ReferenceKind::Torque } else { ReferenceKind::Thrust };
+        let (gravity, options, tolerance_pct, seconds, nonlinearity_pct) = {
+            let inner = self.lock();
+            (
+                inner.settings.gravity,
+                inner.settings.calibration.clone(),
+                inner.settings.check_tolerance_pct,
+                inner.settings.calibration.capture_seconds,
+                inner.settings.channel_nonlinearity_pct.get(&channel.to_string()).copied().unwrap_or(0.0),
+            )
+        };
+        let geometry = geometry.unwrap_or(if matches!(kind, ReferenceKind::Torque) { options.torque_arm_mm } else { options.force_ratio });
+        let capture = self.capture_raw(channel, seconds)?;
+        let result = calibration::check_point(
+            channel,
+            kind,
+            mass_g,
+            geometry,
+            gravity,
+            descriptor.offset,
+            descriptor.scale,
+            descriptor.invert,
+            descriptor.cal_time,
+            capture.mean,
+            capture.std,
+            tolerance_pct.max(nonlinearity_pct),
+        );
+
+        let message = format!(
+            "channel {channel}: {} g -> reference {:.4}, reading {:.4}, difference {:.2} % ({})",
+            mass_g,
+            result.reference,
+            result.reading,
+            result.difference_pct,
+            if result.pass { "pass" } else { "fail" }
+        );
+        let mut inner = self.lock();
+        if let Some(recorder) = inner.recorder.as_mut() {
+            recorder.mark_event("check_point", &message);
+        } else {
+            let dir = inner.data_dir().join("logs");
+            if let Err(e) = append_check_log(&dir, &result) {
+                log::warn!("could not write the check-point log: {e}");
+            }
+        }
+        inner.last_checks.insert(channel, result.clone());
+        inner.dirty = true;
+        Ok(result)
     }
 
     // ------------------------------------------------------------ settings

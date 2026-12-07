@@ -58,6 +58,77 @@ pub struct CalFit {
     pub nonlinearity_pct: f64,
 }
 
+/// One hung mass checked against a channel's current calibration, with no
+/// change written to it (`docs/calibration.md`, "Quick check").
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CheckPointResult {
+    pub channel: u8,
+    pub mass_g: f64,
+    /// Force ratio (thrust) or lever arm in mm (torque), whichever applies.
+    pub geometry: f64,
+    /// Reference value in the channel's unit (N or N·m).
+    pub reference: f64,
+    /// Reading from the channel's current calibration.
+    pub reading: f64,
+    pub difference: f64,
+    /// `difference` as a percentage of `reference`.
+    pub difference_pct: f64,
+    /// Standard deviation of the reading while capturing, in the channel's unit.
+    pub noise: f64,
+    /// `max(settings.check_tolerance_pct, the channel's last non-linearity)`.
+    pub tolerance_pct: f64,
+    pub pass: bool,
+    /// Unix time of the calibration this checks, 0 if never calibrated.
+    pub cal_time: u32,
+    pub time: String,
+}
+
+/// Builds the result from a capture; does not touch the device.
+#[allow(clippy::too_many_arguments)]
+pub fn check_point(
+    channel: u8,
+    kind: ReferenceKind,
+    mass_g: f64,
+    geometry: f64,
+    gravity: f64,
+    offset: i32,
+    scale: f32,
+    invert: bool,
+    cal_time: u32,
+    raw_mean: f64,
+    raw_std: f64,
+    tolerance_pct: f64,
+) -> CheckPointResult {
+    let options = CalibrationOptions {
+        torque_arm_mm: if matches!(kind, ReferenceKind::Torque) { geometry } else { 1.0 },
+        force_ratio: if matches!(kind, ReferenceKind::Thrust) { geometry } else { 1.0 },
+        capture_seconds: 0.0,
+        thrust_points_g: Vec::new(),
+        torque_points_g: Vec::new(),
+    };
+    let reference = reference_value(kind, mass_g, gravity, &options);
+    let signed = (raw_mean - offset as f64) / scale as f64;
+    let reading = if invert { -signed } else { signed };
+    let noise = raw_std / scale.abs() as f64;
+    let difference = reading - reference;
+    let difference_pct = if reference.abs() > 1e-9 { difference / reference * 100.0 } else { 0.0 };
+    let tolerance_abs = reference.abs() * (tolerance_pct / 100.0);
+    CheckPointResult {
+        channel,
+        mass_g,
+        geometry,
+        reference,
+        reading,
+        difference,
+        difference_pct,
+        noise,
+        tolerance_pct,
+        pass: difference.abs() <= tolerance_abs,
+        cal_time,
+        time: chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
+    }
+}
+
 /// Fits `raw = offset + slope * reference` by ordinary least squares.
 pub fn fit(points: &[CalPoint]) -> Result<CalFit> {
     if points.len() < 2 {

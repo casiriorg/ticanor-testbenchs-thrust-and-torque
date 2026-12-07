@@ -69,6 +69,8 @@
     },
     "tare_max_age_min": 10,
     "channel_names": {},
-    "channel_load_cell": {}
+    "channel_load_cell": {},
+    "channel_nonlinearity_pct": {},
+    "check_tolerance_pct": 0.5
   }
 }
