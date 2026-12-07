@@ -63,7 +63,8 @@ function Detail({ loaded }: { loaded: Loaded }) {
   const [speed, setSpeed] = useState(1);
   const [stats, setStats] = useState<Record<string, Stats | null>>({});
   const [spectrumKey, setSpectrumKey] = useState("thrust");
-  const [exporting, setExporting] = useState<"pdf" | "csv" | null>(null);
+  const [exporting, setExporting] = useState<"pdf" | "csv" | "tyto" | null>(null);
+  const [tytoVariant, setTytoVariant] = useState<"steady" | "continuous">("steady");
   const run = useBench((s) => s.run);
   const setError = useBench((s) => s.setError);
   const chartsRef = useRef<HTMLDivElement>(null);
@@ -119,6 +120,11 @@ function Detail({ loaded }: { loaded: Loaded }) {
     await run(() => api.exportRecordingCsv(data.meta.id, `${data.meta.id}.csv`));
     setExporting(null);
   };
+  const exportTyto = async () => {
+    setExporting("tyto");
+    await run(() => api.exportTytoCsv(data.meta.id, tytoVariant, `${data.meta.id}_tyto.csv`));
+    setExporting(null);
+  };
 
   return (
     <>
@@ -137,6 +143,14 @@ function Detail({ loaded }: { loaded: Loaded }) {
           <span className="grow" />
           <button id="export-pdf" disabled={exporting !== null} onClick={() => void exportPdf()}>{exporting === "pdf" ? t("lib.exporting") : t("lib.exportPdf")}</button>
           <button id="export-csv" disabled={exporting !== null} onClick={() => void exportCsv()}>{exporting === "csv" ? t("lib.exporting") : t("lib.exportCsv")}</button>
+          <SelectField
+            id="tyto-variant"
+            label={t("lib.tytoVariant")}
+            value={tytoVariant}
+            options={[{ value: "steady", label: t("lib.tytoSteady") }, { value: "continuous", label: t("lib.tytoContinuous") }]}
+            onChange={(v) => v && setTytoVariant(v)}
+          />
+          <button id="export-tyto" disabled={exporting !== null} onClick={() => void exportTyto()}>{exporting === "tyto" ? t("lib.exporting") : t("lib.exportTyto")}</button>
         </div>
         <div ref={chartsRef} style={{ display: "grid", gap: 8 }}>{shownChannels.map((c) => <ReplayChart key={c.key} channel={c} cursor={cursor} recordingId={data.meta.id} />)}</div>
       </Section>
@@ -203,21 +217,45 @@ function Detail({ loaded }: { loaded: Loaded }) {
 }
 
 /** Thrust and torque curves of several recordings on shared axes. */
-function Comparison({ items }: { items: { summary: RecordingSummary; loaded: Loaded }[] }) {
+interface ExternalCurve {
+  label: string;
+  points: CurvePoint[];
+}
+
+function Comparison({ items, externals, onAddExternal, onRemoveExternal }: {
+  items: { summary: RecordingSummary; loaded: Loaded }[];
+  externals: ExternalCurve[];
+  onAddExternal: () => void;
+  onRemoveExternal: (index: number) => void;
+}) {
   const { t } = useTranslation();
   const units = useBench((s) => s.settings)!.units;
   const force = channelDisplay(1, units);
   const torque = channelDisplay(2, units);
+  const series = [
+    ...items.map(({ summary, loaded }) => ({ label: label(summary), points: loaded.curve })),
+    ...externals.map((e) => ({ label: `${e.label} (${t("lib.external")})`, points: e.points })),
+  ];
   const build = (pick: (p: CurvePoint) => number | null): Curve[] =>
-    items.map(({ summary, loaded }, i) => ({
-      label: label(summary),
+    series.map(({ label, points }, i) => ({
+      label,
       color: SERIES_COLORS[i % SERIES_COLORS.length],
-      points: loaded.curve.map((p) => ({ x: p.throttle * 100, y: pick(p) })).filter((p): p is { x: number; y: number } => p.y !== null),
+      points: points.map((p) => ({ x: p.throttle * 100, y: pick(p) })).filter((p): p is { x: number; y: number } => p.y !== null),
     }));
 
   return (
-    <Section title={t("lib.compareTitle")}>
-      {items.every((i) => i.loaded.curve.length === 0) ? <p className="muted">{t("lib.noCurve")}</p> : (
+    <Section
+      title={t("lib.compareTitle")}
+      aside={<button onClick={onAddExternal}>{t("lib.addExternalCsv")}</button>}
+    >
+      {externals.length > 0 && (
+        <ul className="chips">
+          {externals.map((e, i) => (
+            <li key={i} className="chip">{e.label} <button className="link" onClick={() => onRemoveExternal(i)}>{t("common.remove")}</button></li>
+          ))}
+        </ul>
+      )}
+      {series.every((s) => s.points.length === 0) ? <p className="muted">{t("lib.noCurve")}</p> : (
         <div className="columns three">
           <div><h4>{t("lib.thrustVsThrottle")}</h4><CurveChart curves={build((p) => force.convert(p.thrust_mean))} xLabel={`${t("lib.throttle")} (%)`} yLabel={force.unit} exportName="thrust_vs_throttle" /></div>
           <div><h4>{t("lib.torqueVsThrottle")}</h4><CurveChart curves={build((p) => (p.torque_mean === null ? null : torque.convert(p.torque_mean)))} xLabel={`${t("lib.throttle")} (%)`} yLabel={torque.unit} exportName="torque_vs_throttle" /></div>
@@ -238,6 +276,17 @@ export function RecordingsView() {
   const [checked, setChecked] = useState<string[]>([]);
   const [cache, setCache] = useState<Record<string, Loaded>>({});
   const [savingCsv, setSavingCsv] = useState(false);
+  const [externals, setExternals] = useState<ExternalCurve[]>([]);
+  const setError = useBench((s) => s.setError);
+
+  const addExternal = async () => {
+    try {
+      const result = await api.importExternalCsv();
+      if (result) setExternals((e) => [...e, result]);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
 
   const refresh = useCallback(async () => setList(await api.listRecordings()), []);
   useEffect(() => void refresh(), [refresh]);
@@ -283,8 +332,15 @@ export function RecordingsView() {
         </ul>
       </aside>
       <div className="library-detail">
-        {comparison.length >= 2 && <Comparison items={comparison} />}
-        {selected && cache[selected] ? <Detail loaded={cache[selected]} /> : comparison.length < 2 && <p className="muted empty">{t("lib.selectHint")}</p>}
+        {comparison.length + externals.length >= 2 && (
+          <Comparison
+            items={comparison}
+            externals={externals}
+            onAddExternal={() => void addExternal()}
+            onRemoveExternal={(i) => setExternals((e) => e.filter((_, j) => j !== i))}
+          />
+        )}
+        {selected && cache[selected] ? <Detail loaded={cache[selected]} /> : comparison.length + externals.length < 2 && <p className="muted empty">{t("lib.selectHint")}</p>}
       </div>
     </div>
   );

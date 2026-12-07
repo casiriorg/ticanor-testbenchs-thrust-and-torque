@@ -69,6 +69,8 @@ fn main() {
             controllers::recording::list_recordings,
             controllers::recording::load_recording,
             controllers::recording::export_recording_csv,
+            controllers::recording::export_tyto_csv,
+            controllers::recording::import_rcbenchmark_csv,
             controllers::analysis::compute_stats,
             controllers::analysis::compute_spectrum,
             controllers::analysis::compute_curve,

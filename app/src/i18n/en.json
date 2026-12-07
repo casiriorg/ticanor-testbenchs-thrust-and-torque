@@ -14,7 +14,8 @@
     "none": "None",
     "yes": "Yes",
     "no": "No",
-    "moreInfo": "More information"
+    "moreInfo": "More information",
+    "remove": "Remove"
   },
   "conn": {
     "idle": "Not connected",
@@ -203,7 +204,13 @@
     "exporting": "Saving…",
     "throttle": "Throttle",
     "thrust": "Thrust",
-    "torque": "Torque"
+    "torque": "Torque",
+    "exportTyto": "Tyto/RCbenchmark CSV…",
+    "tytoVariant": "Variant",
+    "tytoSteady": "Steady-state table",
+    "tytoContinuous": "Continuous",
+    "addExternalCsv": "Add external CSV…",
+    "external": "external"
   },
   "state": {
     "complete": "Complete",

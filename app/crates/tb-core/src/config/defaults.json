@@ -44,6 +44,24 @@
     "battery_cells": [3, 4, 6, 8, 12, 14]
   },
 
+  "export_profiles": {
+    "tyto": [
+      { "key": "time_s", "header": "Time (s)" },
+      { "key": "esc_signal_us", "header": "ESC signal (µs)" },
+      { "key": "throttle_pct", "header": "Throttle (%)" },
+      { "key": "torque_nm", "header": "Torque (N·m)" },
+      { "key": "thrust_kgf", "header": "Thrust (kgf)" },
+      { "key": "voltage_v", "header": "Voltage (V)" },
+      { "key": "current_a", "header": "Current (A)" },
+      { "key": "rpm", "header": "Motor Optical Speed (RPM)" },
+      { "key": "electrical_power_w", "header": "Electrical Power (W)" },
+      { "key": "mechanical_power_w", "header": "Mechanical Power (W)" },
+      { "key": "motor_efficiency_pct", "header": "Motor Efficiency (%)" },
+      { "key": "prop_mech_efficiency_gf_w", "header": "Propeller Mech. Efficiency (gf/W)" },
+      { "key": "overall_efficiency_gf_w", "header": "Overall Efficiency (gf/W)" }
+    ]
+  },
+
   "settings": {
     "language": "en",
     "data_dir": null,

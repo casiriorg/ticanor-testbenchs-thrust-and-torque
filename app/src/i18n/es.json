@@ -14,7 +14,8 @@
     "save": "Guardar",
     "none": "Ninguno",
     "yes": "Sí",
-    "no": "No"
+    "no": "No",
+    "remove": "Quitar"
   },
   "conn": {
     "idle": "Sin conexión",
@@ -203,7 +204,13 @@
     "exporting": "Guardando…",
     "throttle": "Acelerador",
     "thrust": "Empuje",
-    "torque": "Torque"
+    "torque": "Torque",
+    "exportTyto": "CSV Tyto/RCbenchmark…",
+    "tytoVariant": "Variante",
+    "tytoSteady": "Tabla de régimen estable",
+    "tytoContinuous": "Continua",
+    "addExternalCsv": "Añadir CSV externo…",
+    "external": "externo"
   },
   "state": {
     "complete": "Completa",

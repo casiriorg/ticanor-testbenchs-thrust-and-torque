@@ -6,7 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 import { downloadDir, join } from "@tauri-apps/api/path";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
-import { writeFile } from "@tauri-apps/plugin-fs";
+import { readTextFile, writeFile } from "@tauri-apps/plugin-fs";
 
 import type { Backend } from "./backend";
 import type { BenchEvent } from "./types";
@@ -107,5 +107,19 @@ export const tauriBackend: Backend = {
       await invoke("export_recording_csv", { id, dest: await join(folder, `${id}.csv`) });
     }
     return true;
+  },
+  async exportTytoCsv(id, variant, suggestedName) {
+    const path = await save({ defaultPath: await defaultSavePath(suggestedName), filters: [{ name: "CSV", extensions: ["csv"] }] });
+    if (!path) return false;
+    await invoke("export_tyto_csv", { id, variant, dest: path });
+    return true;
+  },
+  async importExternalCsv() {
+    const path = await open({ multiple: false, filters: [{ name: "CSV", extensions: ["csv"] }] });
+    if (typeof path !== "string") return null;
+    const content = await readTextFile(path);
+    const points = await invoke<import("./types").CurvePoint[]>("import_rcbenchmark_csv", { content });
+    const label = path.split(/[\\/]/).pop() ?? path;
+    return { label, points };
   },
 };

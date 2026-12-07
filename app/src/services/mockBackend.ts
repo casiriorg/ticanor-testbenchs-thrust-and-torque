@@ -222,6 +222,74 @@ function buildCsv(data: RecordingData): string {
   return rows.join("\n");
 }
 
+/** Simplified stand-in for the Rust core's Tyto/RCbenchmark export: one row
+ * per sample of the throttle channel, the other channels interpolated onto it. */
+function buildTytoCsv(data: RecordingData): string {
+  const by = (key: string) => data.channels.find((c) => c.key === key)?.series ?? null;
+  const interp = (series: ReturnType<typeof by>, t: number): number | null => {
+    if (!series || series.t.length === 0) return null;
+    let i = 0;
+    while (i < series.t.length && series.t[i] <= t) i++;
+    if (i === 0) return series.v[0];
+    if (i >= series.t.length) return series.v[series.t.length - 1];
+    const [t0, t1, v0, v1] = [series.t[i - 1], series.t[i], series.v[i - 1], series.v[i]];
+    return t1 <= t0 ? v0 : v0 + (v1 - v0) * (t - t0) / (t1 - t0);
+  };
+  const throttle = by("throttle");
+  const header = "Time (s),ESC signal (µs),Throttle (%),Torque (N·m),Thrust (kgf),Voltage (V),Current (A),Motor Optical Speed (RPM)";
+  const rows = [header];
+  if (throttle) {
+    for (let i = 0; i < throttle.t.length; i++) {
+      const t = throttle.t[i], f = throttle.v[i];
+      const thrustN = interp(by("thrust"), t);
+      const torque = interp(by("torque"), t);
+      const cells = [
+        t, 1000 + 1000 * f, f * 100, torque ?? "", thrustN !== null ? thrustN / 9.80665 : "",
+        interp(by("voltage"), t) ?? "", interp(by("current"), t) ?? "", interp(by("rpm"), t) ?? "",
+      ];
+      rows.push(cells.join(","));
+    }
+  }
+  return rows.join("\n");
+}
+
+/** Mirrors `read_rcbenchmark_csv` closely enough for the mock's own export to round-trip. */
+function parseRcbenchmarkCsv(text: string): CurvePoint[] {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim() !== "");
+  if (lines.length === 0) throw new Error("the file is empty");
+  const names = lines[0].split(",").map((s) => s.trim());
+  const find = (needle: string) => names.findIndex((n) => n.toLowerCase() === needle.toLowerCase());
+  const thrustCols: [string, number][] = [["Thrust (kgf)", 9.80665], ["Thrust (gf)", 9.80665 / 1000], ["Thrust (N)", 1]];
+  const thrustCol = thrustCols.map(([h, f]) => [find(h), f] as [number, number]).find(([i]) => i >= 0);
+  if (!thrustCol) throw new Error("no recognised thrust column (kgf, gf or N)");
+  const torqueCols: [string, number][] = [["Torque (N·m)", 1], ["Torque (N·mm)", 1e-3]];
+  const torqueCol = torqueCols.map(([h, f]) => [find(h), f] as [number, number]).find(([i]) => i >= 0);
+  const throttleIdx = find("Throttle (%)");
+  const escIdx = find("ESC signal (µs)");
+  if (throttleIdx < 0 && escIdx < 0) throw new Error("no Throttle (%) or ESC signal column");
+
+  const points: CurvePoint[] = [];
+  for (const line of lines.slice(1)) {
+    const fields = line.split(",");
+    const get = (i: number) => (i >= 0 && fields[i] !== undefined ? Number(fields[i]) : NaN);
+    const thrustN = get(thrustCol[0]) * thrustCol[1];
+    if (Number.isNaN(thrustN)) continue;
+    let throttle = throttleIdx >= 0 ? get(throttleIdx) / 100 : NaN;
+    if (Number.isNaN(throttle) && escIdx >= 0) throttle = Math.min(1, Math.max(0, (get(escIdx) - 1000) / 1000));
+    if (Number.isNaN(throttle)) continue;
+    const torqueMean = torqueCol ? get(torqueCol[0]) * torqueCol[1] : null;
+    points.push({
+      throttle, t0: 0, t1: 0, thrust_mean: thrustN, thrust_std: 0,
+      torque_mean: Number.isNaN(torqueMean as number) ? null : torqueMean,
+      torque_std: torqueMean === null || Number.isNaN(torqueMean) ? null : 0,
+      thrust_per_torque: torqueMean && Math.abs(torqueMean) > 1e-6 ? thrustN / torqueMean : null,
+      samples: 1,
+    });
+  }
+  points.sort((a, b) => a.throttle - b.throttle);
+  return points;
+}
+
 export const mockBackend: Backend = {
   async onEvent(handler) {
     if (handlers.length === 0) { seedLibrary(); setInterval(tick, 50); setTimeout(() => { connected = true; emit({ type: "snapshot", payload: snapshot() }); }, 600); }
@@ -422,5 +490,27 @@ export const mockBackend: Backend = {
       if (data) downloadBytes(new TextEncoder().encode(buildCsv(data)), `${id}.csv`, "text/csv");
     }
     return true;
+  },
+  async exportTytoCsv(id, _variant, suggestedName) {
+    const data = library.get(id);
+    need(!!data, `recording ${id} was not found`, "recording");
+    downloadBytes(new TextEncoder().encode(buildTytoCsv(data!)), suggestedName, "text/csv");
+    return true;
+  },
+  async importExternalCsv() {
+    return new Promise((resolve) => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = ".csv";
+      input.onchange = () => {
+        const file = input.files?.[0];
+        if (!file) return resolve(null);
+        const reader = new FileReader();
+        reader.onload = () => resolve({ label: file.name, points: parseRcbenchmarkCsv(String(reader.result ?? "")) });
+        reader.onerror = () => resolve(null);
+        reader.readAsText(file);
+      };
+      input.click();
+    });
   },
 };

@@ -72,6 +72,10 @@ export interface Backend {
   exportRecordingCsv(id: string, suggestedName: string): Promise<boolean>;
   /** Copies several recordings' CSVs into one folder the operator chooses. Returns false if cancelled. */
   exportRecordingsCsv(ids: string[]): Promise<boolean>;
+  /** Writes one recording as a Tyto/RCbenchmark CSV (plus its meta sidecar). Returns false if cancelled. */
+  exportTytoCsv(id: string, variant: "steady" | "continuous", suggestedName: string): Promise<boolean>;
+  /** Opens an RCbenchmark-style CSV for Comparison's "Add external CSV...". `null` if cancelled. */
+  importExternalCsv(): Promise<{ label: string; points: CurvePoint[] } | null>;
 }
 
 export const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;

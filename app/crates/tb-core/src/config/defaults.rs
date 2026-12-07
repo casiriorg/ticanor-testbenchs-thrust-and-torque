@@ -50,6 +50,21 @@ impl LoadCellProfile {
     }
 }
 
+/// One column of an export layout: `key` is what the exporter computes,
+/// `header` is the exact text written to the CSV (kept here, not in code,
+/// so the strings can be corrected without a rebuild).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExportColumn {
+    pub key: String,
+    pub header: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExportProfiles {
+    /// Tyto Robotics / RCbenchmark column layout, in order.
+    pub tyto: Vec<ExportColumn>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Defaults {
     pub usb_ids: UsbIds,
@@ -58,6 +73,7 @@ pub struct Defaults {
     pub default_load_cell_profile: String,
     /// Choices offered by the test set-up form.
     pub setup_options: Value,
+    pub export_profiles: ExportProfiles,
     pub settings: AppSettings,
 }
 
