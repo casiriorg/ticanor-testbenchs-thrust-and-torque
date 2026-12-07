@@ -1024,6 +1024,7 @@ impl Bench {
         profile.validate(limits.max_throttle, limits.max_rise_per_s, Self::esc2_available(&inner))?;
         if let Some(recorder) = inner.recorder.as_mut() {
             recorder.mark_event("profile_start", &profile.name);
+            recorder.set_profile(profile.clone());
         }
         // Best-effort countdown; a buzzer-less or disconnected board just skips it.
         if let Some(connection) = inner.connection.as_ref() {

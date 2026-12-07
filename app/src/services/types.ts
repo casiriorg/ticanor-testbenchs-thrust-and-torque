@@ -224,6 +224,8 @@ export interface SessionMeta {
   ended_at: string | null;
   state: RecordingSummary["state"];
   driver: DriverKind;
+  /** The throttle test profile run during this recording, if any, in full. */
+  profile: Profile | null;
   events: RecordingEvent[];
   rows: number;
   dropped_rows: number;

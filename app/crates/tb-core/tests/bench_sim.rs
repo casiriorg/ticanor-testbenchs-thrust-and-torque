@@ -178,6 +178,8 @@ fn profile_recording_and_curve_analysis() {
     assert_eq!(meta.dropped_rows, 0);
     assert!(meta.rows > 500, "rows: {}", meta.rows);
     assert!(meta.events.iter().any(|e| e.kind == "profile_start"));
+    assert!(meta.events.iter().any(|e| e.kind == "profile_end"));
+    assert_eq!(meta.profile.as_ref().map(|p| p.name.as_str()), Some("test"));
 
     let data = load_recording(&recording_dir(&f.bench.data_dir(), &status.id).unwrap()).unwrap();
     let throttle = &data.by_key("throttle").unwrap().series;

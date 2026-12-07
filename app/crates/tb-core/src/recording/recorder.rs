@@ -100,6 +100,10 @@ pub struct SessionMeta {
     /// `Recording.decoupled()` in the Python package.
     pub crosstalk: Crosstalk,
     pub channels: Vec<ChannelColumn>,
+    /// The throttle test profile run during this recording, if any, in full
+    /// (not just its name in a `profile_start` event).
+    #[serde(default)]
+    pub profile: Option<crate::profile::Profile>,
     pub events: Vec<RecordingEvent>,
     pub rows: u64,
     /// Rows lost because the disk could not keep up.
@@ -252,6 +256,7 @@ impl Recorder {
             gravity: options.gravity,
             crosstalk: options.crosstalk,
             channels: columns.clone(),
+            profile: None,
             events: Vec::new(),
             rows: 0,
             dropped_rows: 0,
@@ -360,6 +365,15 @@ impl Recorder {
     /// link loss, profile start...). Persisted immediately.
     pub fn mark_event(&mut self, kind: &str, message: &str) {
         self.meta.events.push(RecordingEvent { t_s: self.last_t, kind: kind.to_string(), message: message.to_string() });
+        if let Err(e) = write_json(&self.dir.join(SESSION_FILE), &self.meta) {
+            log::warn!("could not update session.json: {e}");
+        }
+    }
+
+    /// Records the full throttle test profile run during this recording
+    /// (alongside the `profile_start` event, which only carries its name).
+    pub fn set_profile(&mut self, profile: crate::profile::Profile) {
+        self.meta.profile = Some(profile);
         if let Err(e) = write_json(&self.dir.join(SESSION_FILE), &self.meta) {
             log::warn!("could not update session.json: {e}");
         }

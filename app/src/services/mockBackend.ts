@@ -38,7 +38,7 @@ const reference: Reference = {
     propeller_direction: ["CW", "CCW"], propeller_blades: [2, 3], esc_protocol: ["PWM", "DShot300"],
     battery_chemistry: ["LiPo", "Li-ion"], battery_cells: [4, 6],
   },
-  default_settings: settings, data_dir: "Documents/ThrustBench (browser mock)", app_version: "0.1.0-mock", protocol_version: 1,
+  default_settings: settings, data_dir: "Documents/ThrustBench (browser mock)", app_version: "1.3.0-mock", protocol_version: 2,
 };
 
 function channel(id: number, sensor_type: number, unit: number, scale: number, name: string): ChannelDescriptor {
@@ -407,7 +407,7 @@ function store(id: string, samples: Sample[], setup: TestSetup, started: Date) {
   const t0 = samples[0]?.t ?? 0;
   const duration = samples.length ? samples[samples.length - 1].t - t0 : 0;
   library.set(id, {
-    meta: { id, started_at: started.toISOString(), ended_at: new Date().toISOString(), state: "complete", driver: "nano_pwm", events: [], rows: samples.length, dropped_rows: 0, frames_lost: 0, duration_s: duration },
+    meta: { id, started_at: started.toISOString(), ended_at: new Date().toISOString(), state: "complete", driver: "nano_pwm", profile: null, events: [], rows: samples.length, dropped_rows: 0, frames_lost: 0, duration_s: duration },
     setup,
     channels: channels.map((c) => ({ channel_id: c.id, sensor_type: c.sensor_type, key: c.name, name: c.name, unit: reference.sensor_catalog.find((e) => e.code === c.sensor_type)?.unit ?? "", series: seriesOf(samples, c.id, t0) })),
   });

@@ -279,6 +279,7 @@ mod tests {
             gravity: 9.80665,
             crosstalk: Default::default(),
             channels: Vec::new(),
+            profile: None,
             events: Vec::new(),
             rows: 0,
             dropped_rows: 0,
