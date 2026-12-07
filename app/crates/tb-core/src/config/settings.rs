@@ -72,6 +72,27 @@ pub struct CalibrationOptions {
     pub torque_points_g: Vec<f64>,
 }
 
+/// Thrust/torque coupling measured during calibration (`docs/calibration.md`,
+/// "Cross-talk"). Kept even after it goes stale (a channel recalibrated
+/// without a new fit): the UI flags that by comparing `thrust_cal_date`/
+/// `torque_cal_date` against the channels' current `cal_time`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+pub struct Crosstalk {
+    /// N·m per N: slope of the torque reading against applied thrust, from
+    /// the thrust calibration.
+    pub c_qt: f64,
+    /// N per N·m: slope of the thrust reading against applied torque, from
+    /// the torque calibration.
+    pub c_tq: f64,
+    /// Unix time of the last fit, 0 if never fit.
+    pub date: u32,
+    pub thrust_cal_date: u32,
+    pub torque_cal_date: u32,
+    /// Off by default: inverts the 2x2 coupling model on the PC. Never
+    /// touches the board or the raw counts.
+    pub enabled: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AppSettings {
     pub language: String,
@@ -103,6 +124,8 @@ pub struct AppSettings {
     /// value; the channel's own non-linearity overrides it when larger.
     #[serde(default = "default_check_tolerance_pct")]
     pub check_tolerance_pct: f64,
+    #[serde(default)]
+    pub crosstalk: Crosstalk,
 }
 
 fn default_check_tolerance_pct() -> f64 {

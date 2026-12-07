@@ -40,6 +40,11 @@ pub struct CalPoint {
     /// Standard deviation of the raw reading while capturing: noise indicator.
     pub raw_std: f64,
     pub samples: usize,
+    /// Mean raw reading of the other thrust/torque channel over the same
+    /// capture window, for the cross-talk fit. `None` when it was not
+    /// captured (an older point, or the other channel was unavailable).
+    #[serde(default)]
+    pub other_raw_mean: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -129,6 +134,44 @@ pub fn check_point(
     }
 }
 
+/// Slope of the other channel's reading against this channel's reference
+/// (e.g. N·m per N for a thrust calibration's `c_qt`), by ordinary least
+/// squares. `None` when fewer than two points have an `other_raw_mean`, or
+/// the reference does not vary (`docs/calibration.md`, "Cross-talk").
+pub fn fit_crosstalk(points: &[CalPoint], other_offset: i32, other_scale: f32, other_invert: bool) -> Option<f64> {
+    let pts: Vec<(f64, f64)> = points
+        .iter()
+        .filter_map(|p| {
+            p.other_raw_mean.map(|raw| {
+                let signed = (raw - other_offset as f64) / other_scale as f64;
+                (p.reference, if other_invert { -signed } else { signed })
+            })
+        })
+        .collect();
+    if pts.len() < 2 {
+        return None;
+    }
+    let n = pts.len() as f64;
+    let mean_x = pts.iter().map(|p| p.0).sum::<f64>() / n;
+    let mean_y = pts.iter().map(|p| p.1).sum::<f64>() / n;
+    let sxx: f64 = pts.iter().map(|p| (p.0 - mean_x).powi(2)).sum();
+    let sxy: f64 = pts.iter().map(|p| (p.0 - mean_x) * (p.1 - mean_y)).sum();
+    (sxx > 0.0).then_some(sxy / sxx)
+}
+
+/// Removes thrust/torque cross-talk from a pair of already-converted
+/// readings (`docs/calibration.md`, "Cross-talk"). `c_tq` is N per N·m
+/// (from the torque calibration), `c_qt` is N·m per N (from the thrust
+/// calibration). Returns `(thrust, torque)` unchanged if the 2x2 model is
+/// singular (`c_tq * c_qt` at or past 1, which a healthy rig never reaches).
+pub fn decouple(thrust_m: f64, torque_m: f64, c_tq: f64, c_qt: f64) -> (f64, f64) {
+    let denom = 1.0 - c_tq * c_qt;
+    if !(denom.abs() > 1e-9) {
+        return (thrust_m, torque_m);
+    }
+    ((thrust_m - c_tq * torque_m) / denom, (torque_m - c_qt * thrust_m) / denom)
+}
+
 /// Fits `raw = offset + slope * reference` by ordinary least squares.
 pub fn fit(points: &[CalPoint]) -> Result<CalFit> {
     if points.len() < 2 {
@@ -170,7 +213,7 @@ mod tests {
     use super::*;
 
     fn point(reference: f64, raw_mean: f64) -> CalPoint {
-        CalPoint { mass_g: 0.0, reference, raw_mean, raw_std: 0.0, samples: 100 }
+        CalPoint { mass_g: 0.0, reference, raw_mean, raw_std: 0.0, samples: 100, other_raw_mean: None }
     }
 
     fn options() -> CalibrationOptions {
@@ -205,6 +248,50 @@ mod tests {
         // the channel's own non-linearity) is widened past it.
         let widened = check_point(1, ReferenceKind::Thrust, 2000.0, 1.0, 9.78, 0, 1000.0, false, 123, 19_560.0 * 1.02, 5.0, 3.0);
         assert!(widened.pass, "{widened:?}");
+    }
+
+    #[test]
+    fn fit_crosstalk_recovers_the_coupling_slope() {
+        // Thrust calibration: torque's raw reading rises 1000 counts per
+        // newton of applied thrust (torque channel: offset 0, scale 2000
+        // counts per N·m, not inverted) -> c_qt = 1000 / 2000 = 0.5 N·m/N.
+        let points: Vec<_> = [0.0, 2.0, 4.0, 6.0]
+            .iter()
+            .map(|&thrust_n| CalPoint {
+                mass_g: 0.0,
+                reference: thrust_n,
+                raw_mean: 84_210.0 + 21_898.0 * thrust_n,
+                raw_std: 0.0,
+                samples: 100,
+                other_raw_mean: Some(1000.0 * thrust_n),
+            })
+            .collect();
+        let c_qt = fit_crosstalk(&points, 0, 2000.0, false).unwrap();
+        assert!((c_qt - 0.5).abs() < 1e-9, "{c_qt}");
+
+        // An inverted other channel flips the sign.
+        let c_qt_inv = fit_crosstalk(&points, 0, 2000.0, true).unwrap();
+        assert!((c_qt_inv + 0.5).abs() < 1e-9, "{c_qt_inv}");
+
+        // Fewer than two usable points: no fit.
+        assert!(fit_crosstalk(&points[..1], 0, 2000.0, false).is_none());
+    }
+
+    #[test]
+    fn decouple_recovers_the_true_values_from_synthetic_coupling() {
+        let (c_tq, c_qt) = (0.01, 0.02); // small, realistic couplings
+        let (true_thrust, true_torque) = (8.0, 0.3);
+        // The measured values are what a coupled rig would report.
+        let thrust_m = true_thrust + c_tq * true_torque;
+        let torque_m = true_torque + c_qt * true_thrust;
+        let (thrust, torque) = decouple(thrust_m, torque_m, c_tq, c_qt);
+        assert!((thrust - true_thrust).abs() < 1e-9, "{thrust}");
+        assert!((torque - true_torque).abs() < 1e-9, "{torque}");
+
+        // A singular model (c_tq * c_qt >= 1, never seen on a healthy rig)
+        // is passed through unchanged instead of dividing by ~0.
+        let (t, q) = decouple(5.0, 1.0, 10.0, 0.1);
+        assert_eq!((t, q), (5.0, 1.0));
     }
 
     #[test]

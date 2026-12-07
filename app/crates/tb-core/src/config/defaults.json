@@ -71,6 +71,7 @@
     "channel_names": {},
     "channel_load_cell": {},
     "channel_nonlinearity_pct": {},
-    "check_tolerance_pct": 0.5
+    "check_tolerance_pct": 0.5,
+    "crosstalk": { "c_qt": 0.0, "c_tq": 0.0, "date": 0, "thrust_cal_date": 0, "torque_cal_date": 0, "enabled": false }
   }
 }

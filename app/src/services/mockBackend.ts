@@ -20,6 +20,7 @@ const settings: AppSettings = {
   calibration: { torque_arm_mm: 30.2, force_ratio: 1, capture_seconds: 3, thrust_points_g: [0, 500, 1000, 2000, 3000], torque_points_g: [0, 100, 200, 500] },
   tare_max_age_min: 10, channel_names: {}, channel_load_cell: { "1": "bar_10kg", "2": "bar_10kg" },
   channel_nonlinearity_pct: {}, check_tolerance_pct: 0.5,
+  crosstalk: { c_qt: 0, c_tq: 0, date: 0, thrust_cal_date: 0, torque_cal_date: 0, enabled: false },
 };
 
 const reference: Reference = {
@@ -282,8 +283,15 @@ export const mockBackend: Backend = {
   async captureCalibrationPoint(ch, kind, massG) {
     await wait(settings.calibration.capture_seconds * 300);
     const c = channels.find((x) => x.id === ch)!;
+    const otherId = ch === 1 ? 2 : 1;
+    const other = channels.find((x) => x.id === otherId);
     const referenceValue = kind === "thrust" ? (massG / 1000) * settings.gravity * settings.calibration.force_ratio : (massG / 1000) * settings.gravity * (settings.calibration.torque_arm_mm / 1000);
-    return { mass_g: massG, reference: referenceValue, raw_mean: (ch === 1 ? 84210 : -35120) + referenceValue * c.scale * 1.03 + noise(), raw_std: 38, samples: 240 };
+    const otherRawMean = other ? (otherId === 1 ? 84210 : -35120) + referenceValue * 0.01 * other.scale + noise() : null;
+    return {
+      mass_g: massG, reference: referenceValue,
+      raw_mean: (ch === 1 ? 84210 : -35120) + referenceValue * c.scale * 1.03 + noise(), raw_std: 38, samples: 240,
+      other_raw_mean: otherRawMean,
+    };
   },
   async fitCalibration(points: CalPoint[]) {
     need(points.length >= 2, "at least two calibration points are needed", "invalid");
@@ -300,6 +308,25 @@ export const mockBackend: Backend = {
     const index = channels.findIndex((c) => c.id === ch);
     channels[index] = { ...channels[index], scale: fit.scale, offset: Math.round(fit.offset), invert: fit.invert, calibrated: true, cal_time: Math.round(Date.now() / 1000) };
     settings.channel_nonlinearity_pct = { ...settings.channel_nonlinearity_pct, [String(ch)]: fit.nonlinearity_pct };
+
+    const otherId = ch === 1 ? 2 : 1;
+    const other = channels.find((c) => c.id === otherId);
+    const pts = points.filter((p) => p.other_raw_mean !== null).map((p) => {
+      const signed = ((p.other_raw_mean ?? 0) - (other?.offset ?? 0)) / (other?.scale ?? 1);
+      return { x: p.reference, y: other?.invert ? -signed : signed };
+    });
+    if (pts.length >= 2 && other) {
+      const n = pts.length, mx = pts.reduce((s, p) => s + p.x, 0) / n, my = pts.reduce((s, p) => s + p.y, 0) / n;
+      const sxx = pts.reduce((s, p) => s + (p.x - mx) ** 2, 0), sxy = pts.reduce((s, p) => s + (p.x - mx) * (p.y - my), 0);
+      if (sxx > 0) {
+        const slope = sxy / sxx;
+        const now = Math.round(Date.now() / 1000);
+        settings.crosstalk = {
+          ...settings.crosstalk, date: now,
+          ...(ch === 1 ? { c_qt: slope, thrust_cal_date: now } : { c_tq: slope, torque_cal_date: now }),
+        };
+      }
+    }
     return fit;
   },
   async checkPoint(ch, massG, geometry) {

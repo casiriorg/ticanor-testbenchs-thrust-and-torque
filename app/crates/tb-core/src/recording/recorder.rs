@@ -34,7 +34,7 @@ use serde::{Deserialize, Serialize};
 
 use super::setup::TestSetup;
 use crate::config::defaults;
-use crate::config::settings::ColumnNaming;
+use crate::config::settings::{ColumnNaming, Crosstalk};
 use crate::domain::{ChannelDescriptor, DeviceInfo, DriverKind, Sample};
 use crate::error::{Error, Result};
 
@@ -96,6 +96,9 @@ pub struct SessionMeta {
     pub driver: DriverKind,
     /// Local gravity used for calibration, for traceability.
     pub gravity: f64,
+    /// Thrust/torque coupling in force at the time of this recording, for
+    /// `Recording.decoupled()` in the Python package.
+    pub crosstalk: Crosstalk,
     pub channels: Vec<ChannelColumn>,
     pub events: Vec<RecordingEvent>,
     pub rows: u64,
@@ -116,6 +119,7 @@ pub struct RecordingOptions {
     pub channel_names: BTreeMap<String, String>,
     pub app_version: String,
     pub gravity: f64,
+    pub crosstalk: Crosstalk,
 }
 
 enum Row {
@@ -246,6 +250,7 @@ impl Recorder {
             device,
             driver,
             gravity: options.gravity,
+            crosstalk: options.crosstalk,
             channels: columns.clone(),
             events: Vec::new(),
             rows: 0,

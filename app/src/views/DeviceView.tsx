@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { InfoTip } from "../components/InfoTip";
 import { NumberField, Section, SelectField } from "../components/Fields";
 import { api } from "../services/backend";
-import type { CalFit, ChannelDescriptor } from "../services/types";
+import type { AppSettings, CalFit, ChannelDescriptor, LoadCellProfile } from "../services/types";
 import { CHANNEL_FIELD, SENSOR } from "../services/types";
 import { useBench } from "../stores/benchStore";
 
@@ -147,6 +147,56 @@ function LastCheck({ channelId }: { channelId: number }) {
   );
 }
 
+/** Full scale of one load-cell channel, in N (thrust) or N·m (torque); `null`
+ * if it has no load cell profile applied. */
+function fullScaleN(cell: ChannelDescriptor | undefined, settings: AppSettings, profiles: LoadCellProfile[], gravity: number): number | null {
+  if (!cell) return null;
+  const profileId = settings.channel_load_cell[String(cell.id)];
+  const profile = profiles.find((p) => p.id === profileId);
+  if (!profile) return null;
+  const thrustFs = profile.capacity_kg * gravity;
+  return cell.sensor_type === SENSOR.torque ? thrustFs * (settings.calibration.torque_arm_mm / 1000) : thrustFs;
+}
+
+/** Read-only summary of the thrust/torque coupling measured during
+ * calibration, with the toggle to apply the correction in analysis/export. */
+function CrosstalkPanel({ cells }: { cells: ChannelDescriptor[] }) {
+  const { t } = useTranslation();
+  const settings = useBench((s) => s.settings)!;
+  const save = useBench((s) => s.saveSettings);
+  const profiles = useBench((s) => s.reference?.load_cell_profiles ?? []);
+  const thrust = cells.find((c) => c.sensor_type === SENSOR.thrust);
+  const torque = cells.find((c) => c.sensor_type === SENSOR.torque);
+  const { crosstalk } = settings;
+  if (crosstalk.date === 0) return null;
+
+  const thrustFs = fullScaleN(thrust, settings, profiles, settings.gravity);
+  const torqueFs = fullScaleN(torque, settings, profiles, settings.gravity);
+  const qtPct = thrustFs && torqueFs ? (Math.abs(crosstalk.c_qt) * thrustFs) / torqueFs * 100 : null;
+  const tqPct = thrustFs && torqueFs ? (Math.abs(crosstalk.c_tq) * torqueFs) / thrustFs * 100 : null;
+  const classify = (pct: number | null) => (pct === null ? "" : pct < 0.5 ? t("device.xtalkNegligible") : pct <= 2 ? t("device.xtalkCorrectable") : t("device.xtalkMechanical"));
+  const stale = (thrust && crosstalk.thrust_cal_date !== thrust.cal_time) || (torque && crosstalk.torque_cal_date !== torque.cal_time);
+
+  return (
+    <div className="panel-sub">
+      <h4>{t("device.crosstalk")}{stale && <em className="warn"> ({t("device.xtalkStale")})</em>}</h4>
+      <p className="small muted">
+        c_QT: <strong>{crosstalk.c_qt.toFixed(5)}</strong> N·m/N{qtPct !== null && <> ({qtPct.toFixed(2)} % FS, {classify(qtPct)})</>}
+        {" · "}
+        c_TQ: <strong>{crosstalk.c_tq.toFixed(5)}</strong> N/N·m{tqPct !== null && <> ({tqPct.toFixed(2)} % FS, {classify(tqPct)})</>}
+      </p>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={crosstalk.enabled}
+          onChange={(e) => void save({ ...settings, crosstalk: { ...crosstalk, enabled: e.target.checked } })}
+        />
+        {t("device.xtalkCorrection")}
+      </label>
+    </div>
+  );
+}
+
 function Calibration({ channels }: { channels: ChannelDescriptor[] }) {
   const { t } = useTranslation();
   const settings = useBench((s) => s.settings)!;
@@ -250,6 +300,7 @@ function Calibration({ channels }: { channels: ChannelDescriptor[] }) {
         <button disabled={points.length === 0} onClick={() => setDraft({ channelId, mass, points: [] })}>{t("device.clear")}</button>
         <button id="cal-apply" className="primary" disabled={!fit} onClick={() => void apply()}>{t("device.applyCal")}</button>
       </div>
+      <CrosstalkPanel cells={cells} />
     </>
   );
 }

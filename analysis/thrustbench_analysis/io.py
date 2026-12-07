@@ -86,6 +86,35 @@ class Recording:
     def events(self) -> pd.DataFrame:
         return pd.DataFrame(self.meta.get("events", []), columns=["t_s", "kind", "message"])
 
+    def decoupled(self) -> "Recording":
+        """Removes thrust/torque cross-talk using the coefficients stored in
+        this recording's ``session.json`` (``docs/calibration.md``,
+        "Cross-talk"). Torque is interpolated onto thrust's time grid (and
+        vice versa) since the two channels are sampled independently.
+
+        Returns a new ``Recording``; raw counts are untouched, only the
+        thrust and torque channels' values change. Raises ``ValueError`` if
+        either channel is missing, or no cross-talk was ever measured.
+        """
+        crosstalk = self.meta.get("crosstalk") or {}
+        c_tq, c_qt = crosstalk.get("c_tq", 0.0), crosstalk.get("c_qt", 0.0)
+        if not crosstalk.get("date"):
+            raise ValueError("no cross-talk coefficients in this recording's session.json")
+        thrust, torque = self["thrust"], self["torque"]
+        denom = 1.0 - c_tq * c_qt
+        if abs(denom) < 1e-9:
+            raise ValueError("the cross-talk model is singular (c_tq * c_qt ~= 1)")
+        torque_on_thrust = np.interp(thrust.t, torque.t, torque.v)
+        thrust_on_torque = np.interp(torque.t, thrust.t, thrust.v)
+        channels = dict(self.channels)
+        channels["thrust"] = Channel(
+            thrust.key, thrust.name, thrust.unit, thrust.t, (thrust.v - c_tq * torque_on_thrust) / denom, thrust.raw, thrust.descriptor
+        )
+        channels["torque"] = Channel(
+            torque.key, torque.name, torque.unit, torque.t, (torque.v - c_qt * thrust_on_torque) / denom, torque.raw, torque.descriptor
+        )
+        return Recording(self.path, self.meta, self.setup, channels, self.table)
+
 
 def _read_json(path: Path) -> dict:
     with path.open(encoding="utf-8") as handle:

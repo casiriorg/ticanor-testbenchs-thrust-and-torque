@@ -106,6 +106,6 @@ pub fn fit_calibration(points: Vec<CalPoint>) -> CommandResult<CalFit> {
 #[tauri::command(async)]
 pub fn apply_calibration(state: State<'_, AppState>, channel: u8, points: Vec<CalPoint>) -> CommandResult<CalFit> {
     let fit = calibration::fit(&points)?;
-    state.bench.apply_calibration(channel, &fit)?;
+    state.bench.apply_calibration(channel, &fit, &points)?;
     Ok(fit)
 }

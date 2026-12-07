@@ -150,6 +150,11 @@ pub struct RawCapture {
 struct Capture {
     channel: u8,
     values: Vec<f64>,
+    /// The sibling thrust/torque channel, captured over the same window for
+    /// the cross-talk fit. Best effort: stays empty if that channel is not
+    /// streaming.
+    other_channel: Option<u8>,
+    other_values: Vec<f64>,
 }
 
 struct Connection {
@@ -578,8 +583,12 @@ impl Bench {
                         if sample.channel == THROTTLE_CHANNEL && !board_owns_throttle {
                             continue;
                         }
-                        if let Some(capture) = inner.capture.as_mut().filter(|c| c.channel == sample.channel) {
-                            capture.values.push(sample.raw as f64);
+                        if let Some(capture) = inner.capture.as_mut() {
+                            if capture.channel == sample.channel {
+                                capture.values.push(sample.raw as f64);
+                            } else if capture.other_channel == Some(sample.channel) {
+                                capture.other_values.push(sample.raw as f64);
+                            }
                         }
                         if armed {
                             let sensor_type = inner
@@ -1045,6 +1054,14 @@ impl Bench {
     /// Averages a channel's raw reading for `seconds`. Blocks the caller,
     /// not the tick thread.
     pub fn capture_raw(&self, channel: u8, seconds: f64) -> Result<RawCapture> {
+        Ok(self.capture_raw_with_other(channel, None, seconds)?.0)
+    }
+
+    /// Same as `capture_raw`, and also averages `other` (the sibling
+    /// thrust/torque channel) over the same window, for the cross-talk fit.
+    /// `other`'s mean is `None` when it produced too few samples: a missing
+    /// sibling channel must not fail the main capture.
+    fn capture_raw_with_other(&self, channel: u8, other: Option<u8>, seconds: f64) -> Result<(RawCapture, Option<f64>)> {
         {
             let mut inner = self.lock();
             if inner.connection.is_none() {
@@ -1053,14 +1070,15 @@ impl Bench {
             if inner.capture.is_some() {
                 return Err(Error::Invalid("another capture is in progress".into()));
             }
-            inner.capture = Some(Capture { channel, values: Vec::new() });
+            inner.capture = Some(Capture { channel, values: Vec::new(), other_channel: other, other_values: Vec::new() });
         }
         thread::sleep(Duration::from_secs_f64(seconds.clamp(0.2, 30.0)));
         let capture = self.lock().capture.take().ok_or(Error::NotConnected)?;
         if capture.values.len() < 5 {
             return Err(Error::Invalid("the channel produced too few samples; is it enabled?".into()));
         }
-        Ok(RawCapture { mean: mean(&capture.values), std: std_dev(&capture.values), samples: capture.values.len() })
+        let other_mean = (capture.other_values.len() >= 5).then(|| mean(&capture.other_values));
+        Ok((RawCapture { mean: mean(&capture.values), std: std_dev(&capture.values), samples: capture.values.len() }, other_mean))
     }
 
     /// Zeroes a channel at the current load. Refused while armed: a tare
@@ -1090,18 +1108,22 @@ impl Bench {
             let inner = self.lock();
             (inner.settings.gravity, inner.settings.calibration.clone())
         };
-        let capture = self.capture_raw(channel, options.capture_seconds)?;
+        let other_channel = if channel == 1 { 2 } else { 1 };
+        let (capture, other_raw_mean) = self.capture_raw_with_other(channel, Some(other_channel), options.capture_seconds)?;
         Ok(CalPoint {
             mass_g,
             reference: reference_value(kind, mass_g, gravity, &options),
             raw_mean: capture.mean,
             raw_std: capture.std,
             samples: capture.samples,
+            other_raw_mean,
         })
     }
 
     /// Writes a fitted calibration to the board and saves it to EEPROM.
-    pub fn apply_calibration(&self, channel: u8, fit: &CalFit) -> Result<()> {
+    /// `points` (the same ones `fit` came from) carry the sibling channel's
+    /// readings used for the cross-talk fit.
+    pub fn apply_calibration(&self, channel: u8, fit: &CalFit, points: &[CalPoint]) -> Result<()> {
         if self.lock().is_armed() {
             return Err(Error::Safety("disarm before calibrating".into()));
         }
@@ -1113,12 +1135,26 @@ impl Bench {
         session.set_param(channel, channel_field::CAL_TIME, now.to_le_bytes())?;
         session.save_config()?;
         self.refresh_channels(&session)?;
+        let other_channel = if channel == 1 { 2 } else { 1 };
+        let other_descriptor = session.channels().into_iter().find(|c| c.id == other_channel);
         let mut inner = self.lock();
         inner.tare_at = Some(Instant::now());
         let mut settings = inner.settings.clone();
         settings.channel_nonlinearity_pct.insert(channel.to_string(), fit.nonlinearity_pct);
+        if let Some(other) = other_descriptor {
+            if let Some(slope) = calibration::fit_crosstalk(points, other.offset, other.scale, other.invert) {
+                settings.crosstalk.date = now;
+                if channel == 1 {
+                    settings.crosstalk.c_qt = slope;
+                    settings.crosstalk.thrust_cal_date = now;
+                } else if channel == 2 {
+                    settings.crosstalk.c_tq = slope;
+                    settings.crosstalk.torque_cal_date = now;
+                }
+            }
+        }
         if let Err(e) = inner.settings_store.save(&settings) {
-            log::warn!("could not persist the channel's non-linearity: {e}");
+            log::warn!("could not persist the channel's non-linearity and cross-talk: {e}");
         } else {
             inner.settings = settings;
         }
@@ -1216,6 +1252,7 @@ impl Bench {
             channel_names: inner.settings.channel_names.clone(),
             app_version: inner.app_version.clone(),
             gravity: inner.settings.gravity,
+            crosstalk: inner.settings.crosstalk,
         };
         let driver = inner.driver.as_ref().map_or(DriverKind::Manual, |d| d.kind());
         let recorder = Recorder::start(&options, &setup, Some(connection.device.clone()), &connection.session.channels(), driver)?;

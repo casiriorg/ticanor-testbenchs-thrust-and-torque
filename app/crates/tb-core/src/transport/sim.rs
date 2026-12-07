@@ -23,6 +23,21 @@ pub struct SimOptions {
     pub disconnect_after: Option<Duration>,
     /// Time the "bootloader" stays silent after opening.
     pub boot_delay: Duration,
+    /// Physical thrust/torque coupling, to exercise the cross-talk
+    /// calibration wizard: `(c_tq, c_qt)`, N per N·m and N·m per N.
+    pub coupling: Option<(f64, f64)>,
+}
+
+/// Thrust (index 0) or torque (index 1) physical value with `SimOptions`'s
+/// cross-talk leaked in: a thrust calibration sees some of the applied
+/// torque, and vice versa.
+fn coupled_physical(index: u8, thrust_n: f64, torque_nm: f64, coupling: Option<(f64, f64)>) -> f64 {
+    let (c_tq, c_qt) = coupling.unwrap_or((0.0, 0.0));
+    if index == 0 {
+        thrust_n + c_tq * torque_nm
+    } else {
+        torque_nm + c_qt * thrust_n
+    }
 }
 
 const ERR_BAD_VALUE: u8 = 3;
@@ -221,11 +236,13 @@ impl SimDevice {
                 let t = self.next_sample_us[index];
                 self.next_sample_us[index] += SAMPLE_PERIOD_US;
                 self.step(t);
+                let thrust_n = THRUST_FULL_N * self.level * self.level;
+                let torque_nm = TORQUE_FULL_NM * self.level * self.level;
                 let (physical, bias) = if index == 0 {
                     let ripple = 0.05 * self.level * (2.0 * std::f64::consts::PI * 17.0 * t as f64 * 1e-6).sin();
-                    (THRUST_FULL_N * self.level * self.level + ripple, 84_210.0)
+                    (coupled_physical(0, thrust_n, torque_nm, self.options.coupling) + ripple, 84_210.0)
                 } else {
-                    (TORQUE_FULL_NM * self.level * self.level, -35_120.0)
+                    (coupled_physical(1, thrust_n, torque_nm, self.options.coupling), -35_120.0)
                 };
                 let channel = &self.channels[index];
                 let (id, enabled, scale) = (channel.id, channel.enabled, channel.scale as f64);
@@ -466,5 +483,23 @@ impl Transport for SimDevice {
 
     fn label(&self) -> String {
         "simulator".to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn coupled_physical_leaks_each_channels_value_into_the_other() {
+        let (thrust_n, torque_nm) = (10.0, 0.4);
+        assert_eq!(coupled_physical(0, thrust_n, torque_nm, None), thrust_n);
+        assert_eq!(coupled_physical(1, thrust_n, torque_nm, None), torque_nm);
+
+        let coupling = Some((0.01, 0.02)); // (c_tq, c_qt)
+        let got_thrust = coupled_physical(0, thrust_n, torque_nm, coupling);
+        let got_torque = coupled_physical(1, thrust_n, torque_nm, coupling);
+        assert!((got_thrust - (thrust_n + 0.01 * torque_nm)).abs() < 1e-12, "{got_thrust}");
+        assert!((got_torque - (torque_nm + 0.02 * thrust_n)).abs() < 1e-12, "{got_torque}");
     }
 }

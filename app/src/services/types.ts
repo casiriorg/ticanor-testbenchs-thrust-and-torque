@@ -249,6 +249,20 @@ export interface AppSettings {
   channel_nonlinearity_pct: Record<string, number>;
   /** One-point check tolerance, % of the applied reference value. */
   check_tolerance_pct: number;
+  crosstalk: Crosstalk;
+}
+
+/** Thrust/torque coupling measured during calibration (docs/calibration.md, "Cross-talk"). */
+export interface Crosstalk {
+  /** N·m per N: slope of the torque reading against applied thrust. */
+  c_qt: number;
+  /** N per N·m: slope of the thrust reading against applied torque. */
+  c_tq: number;
+  /** Unix time of the last fit, 0 if never fit. */
+  date: number;
+  thrust_cal_date: number;
+  torque_cal_date: number;
+  enabled: boolean;
 }
 
 export interface LoadCellProfile {
@@ -290,6 +304,8 @@ export interface CalPoint {
   raw_mean: number;
   raw_std: number;
   samples: number;
+  /** Mean raw reading of the other thrust/torque channel, for the cross-talk fit. */
+  other_raw_mean: number | null;
 }
 
 export interface CheckPointResult {
