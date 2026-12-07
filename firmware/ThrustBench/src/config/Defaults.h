@@ -45,6 +45,21 @@ constexpr float kTorqueCountsPerNewtonMetre =
 constexpr int32_t kLoadCellOffset = 0;
 constexpr bool kLoadCellInvert = false;
 
+// ---- Power monitor (Holybro PM03D, INA226/INA228 over I2C) ----------------
+// Shunt resistance. 500 micro-ohm is the Holybro digital power module's
+// value: the INA226's shunt ADC saturates at +-81.92 mV, and the module's
+// datasheet figure of 164 A max current sensing (docs.px4.io, Holybro PM03D
+// page) implies 0.08192 V / 164 A = 500 micro-ohm. Confirm against a clamp
+// meter before trusting it; a real calibration overrides this nominal value
+// exactly like the load cells.
+constexpr uint32_t kPmShuntMicroOhm = 500;
+// Nominal scale assuming an INA226 (bus voltage LSB 1.25 mV, shunt voltage
+// LSB 2.5 uV). An INA228 board identifies itself over I2C but keeps this
+// nominal scale until it is calibrated against reference instruments.
+constexpr float kVoltageCountsPerVolt = 800.0f;             // 1 / 1.25 mV
+constexpr float kCurrentCountsPerAmp =
+    static_cast<float>(kPmShuntMicroOhm) * 0.4f;  // (R_shunt / 2.5 uV)
+
 // ---- ESC output -----------------------------------------------------------
 constexpr uint16_t kPwmMinUs = 1000;
 constexpr uint16_t kPwmMaxUs = 2000;
@@ -60,6 +75,16 @@ constexpr uint16_t kThrottleMax = 6000;
 // Maximum rise rate in throttle units per second (5000 = 50 %/s).
 // Reductions are always immediate.
 constexpr uint16_t kSlewPerSec = 5000;
+
+// ---- Electrical protection and the buzzer ----------------------------------
+// Suits the 40 A reference ESC with margin; 0 disables a trip.
+constexpr uint32_t kCurrentMaxMa = 35000;
+constexpr uint16_t kCurrentTripMs = 100;
+constexpr uint32_t kVoltageMinMv = 0;
+constexpr uint8_t kBuzzerPin = 255;        // not wired on the reference board
+constexpr uint8_t kEStopSensePin = 255;    // not wired; next board revision
+constexpr uint8_t kEStopSenseActive = 0;
+constexpr uint8_t kPmI2cAddr = 0;          // 0 = scan 0x40..0x4F
 
 // ---- Reporting ------------------------------------------------------------
 constexpr uint16_t kStatusPeriodMs = 100;

@@ -118,10 +118,13 @@ function ThrottlePanel() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [profileName, setProfileName] = useState("");
   const [slider, setSlider] = useState(0);
+  const [slider2, setSlider2] = useState(0);
   const lastSent = useRef(0);
+  const lastSent2 = useRef(0);
 
   const armed = snapshot.actuator === "armed";
   const max = settings.safety.max_throttle;
+  const esc2Available = ((snapshot.device?.capabilities ?? 0) & 0x0004) !== 0;
 
   useEffect(() => {
     void api.builtinProfiles().then((list) => {
@@ -132,7 +135,7 @@ function ThrottlePanel() {
   // Whenever the output is not armed the slider goes back to zero, so arming
   // can never resume an old setpoint.
   useEffect(() => {
-    if (!armed) setSlider(0);
+    if (!armed) { setSlider(0); setSlider2(0); }
   }, [armed]);
   useEffect(() => {
     if (snapshot.profile) setSlider(snapshot.setpoint);
@@ -151,6 +154,15 @@ function ThrottlePanel() {
       void run(() => api.setThrottle(clamped));
     }
   };
+  const send2 = (value: number) => {
+    const clamped = Math.max(0, Math.min(max, value));
+    setSlider2(clamped);
+    const now = performance.now();
+    if (now - lastSent2.current > 50 || clamped === 0) {
+      lastSent2.current = now;
+      void run(() => api.setThrottle2(clamped));
+    }
+  };
   const selected = profiles.find((p) => p.name === profileName);
   const canDrive = armed && !snapshot.profile;
 
@@ -165,6 +177,7 @@ function ThrottlePanel() {
         <span className="grow" />
         <span className="muted">{t("throttle.applied")}: <strong>{((snapshot.status?.throttle ?? 0) * 100).toFixed(1)} %</strong> · {snapshot.status?.pulse_us ?? 0} µs</span>
       </div>
+      {snapshot.status?.estop_loop_open && <p className="notice">{t("safety.physicalStopPressed")}</p>}
 
       <label className="slider" htmlFor="throttle-slider">
         <span>{t("throttle.setpoint")}: <strong>{(slider * 100).toFixed(1)} %</strong></span>
@@ -187,6 +200,25 @@ function ThrottlePanel() {
         ))}
       </div>
       {!armed && <p className="muted small">{t("throttle.armFirst")}</p>}
+
+      {esc2Available && (
+        <>
+          <label className="slider" htmlFor="throttle2-slider">
+            <span>{t("throttle.setpoint2")}: <strong>{(slider2 * 100).toFixed(1)} %</strong> · {t("throttle.applied2")}: <strong>{((snapshot.status?.throttle2 ?? 0) * 100).toFixed(1)} %</strong></span>
+            <input
+              id="throttle2-slider"
+              type="range"
+              min={0}
+              max={max}
+              step={0.005}
+              value={slider2}
+              disabled={!canDrive}
+              onChange={(e) => send2(e.target.valueAsNumber)}
+              onPointerUp={() => canDrive && void run(() => api.setThrottle2(slider2))}
+            />
+          </label>
+        </>
+      )}
 
       <div className="row profile-row">
         <SelectField id="profile" label={t("throttle.profile")} value={profileName} options={profiles.map((p) => ({ value: p.name, label: p.name }))} onChange={(v) => setProfileName(v ?? "")} />

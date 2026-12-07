@@ -42,11 +42,22 @@ pub struct SafetySupervisor {
     last_ui: Option<Instant>,
     last_setpoint: f64,
     last_setpoint_at: Option<Instant>,
+    // ESC2 (ThrottleDriver index 1): same ceiling and rise limit, shaped
+    // independently since the two outputs can carry different setpoints.
+    last_setpoint2: f64,
+    last_setpoint2_at: Option<Instant>,
 }
 
 impl SafetySupervisor {
     pub fn new(limits: SafetyLimits) -> Self {
-        Self { limits, last_ui: None, last_setpoint: 0.0, last_setpoint_at: None }
+        Self {
+            limits,
+            last_ui: None,
+            last_setpoint: 0.0,
+            last_setpoint_at: None,
+            last_setpoint2: 0.0,
+            last_setpoint2_at: None,
+        }
     }
 
     pub fn set_limits(&mut self, limits: SafetyLimits) {
@@ -86,6 +97,8 @@ impl SafetySupervisor {
     pub fn on_armed(&mut self, now: Instant) {
         self.last_setpoint = 0.0;
         self.last_setpoint_at = Some(now);
+        self.last_setpoint2 = 0.0;
+        self.last_setpoint2_at = Some(now);
         self.last_ui = Some(now);
     }
 
@@ -93,6 +106,8 @@ impl SafetySupervisor {
     pub fn on_zeroed(&mut self) {
         self.last_setpoint = 0.0;
         self.last_setpoint_at = None;
+        self.last_setpoint2 = 0.0;
+        self.last_setpoint2_at = None;
     }
 
     /// Applies the ceiling and the rise-rate limit to a requested throttle.
@@ -108,6 +123,21 @@ impl SafetySupervisor {
         };
         self.last_setpoint = shaped;
         self.last_setpoint_at = Some(now);
+        shaped
+    }
+
+    /// Same shaping as `shape_setpoint`, for ESC2, shaped independently.
+    pub fn shape_setpoint2(&mut self, requested: f64, now: Instant) -> f64 {
+        let ceiling = self.limits.max_throttle.clamp(0.0, 1.0);
+        let requested = if requested.is_finite() { requested.clamp(0.0, ceiling) } else { 0.0 };
+        let shaped = if requested <= self.last_setpoint2 {
+            requested
+        } else {
+            let dt = self.last_setpoint2_at.map_or(0.0, |t| now.saturating_duration_since(t).as_secs_f64());
+            requested.min(self.last_setpoint2 + self.limits.max_rise_per_s * dt)
+        };
+        self.last_setpoint2 = shaped;
+        self.last_setpoint2_at = Some(now);
         shaped
     }
 

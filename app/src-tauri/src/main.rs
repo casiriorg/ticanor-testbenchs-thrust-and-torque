@@ -46,6 +46,7 @@ fn main() {
             controllers::actuator::arm,
             controllers::actuator::disarm,
             controllers::actuator::set_throttle,
+            controllers::actuator::set_throttle2,
             controllers::actuator::estop,
             controllers::actuator::clear_estop,
             controllers::actuator::ui_alive,

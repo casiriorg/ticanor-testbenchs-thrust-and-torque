@@ -8,12 +8,8 @@ content into the main docs, delete the spec here and update this table. Order re
 | Spec | Summary |
 |---|---|
 | [hardware-validation.md](hardware-validation.md) | First runs on the real bench; must be done before trusting anything |
-| [voltage-current.md](voltage-current.md) | Battery voltage and current from the PM03D over I2C |
-| [safety-cutoffs-buzzer.md](safety-cutoffs-buzzer.md) | Firmware over-current, under-voltage and power-module-lost trips; buzzer |
-| [estop-sense.md](estop-sense.md) | Stop-loop sense input (firmware ready; hardware in the next board) |
 | [mpu6050-vibration.md](mpu6050-vibration.md) | Accelerometers for imbalance and vibration |
 | [rpm-sensor.md](rpm-sensor.md) | Infrared RPM pickup on D2 (analog diagnostic on A3) |
-| [second-motor.md](second-motor.md) | Second PWM output on D10 (measurement unit later) |
 | [throttle-profiles.md](throttle-profiles.md) | Eased test profiles with pauses and ramps, editor and Monitor panel |
 | [one-point-check.md](one-point-check.md) | Check point function for the session's quick check |
 | [crosstalk-calibration.md](crosstalk-calibration.md) | Thrust/torque cross-talk measured during calibration, optional correction |

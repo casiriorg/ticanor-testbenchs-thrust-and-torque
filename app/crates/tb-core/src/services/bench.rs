@@ -115,6 +115,8 @@ pub struct BenchSnapshot {
     pub actuator: Option<ActuatorState>,
     /// Throttle currently requested by the operator or the profile, 0..1.
     pub setpoint: f64,
+    /// ESC2's own setpoint, 0..1 (0 when not in use).
+    pub setpoint2: f64,
     pub recording: Option<RecordingStatus>,
     pub profile: Option<ProfileStatus>,
     /// Seconds since the last tare, if any was done this session.
@@ -176,6 +178,8 @@ struct Inner {
     driver_options: Vec<DriverOption>,
     setpoint: f64,
     last_sent_setpoint: Option<(f64, Instant)>,
+    setpoint2: f64,
+    last_sent_setpoint2: Option<(f64, Instant)>,
     recorder: Option<Recorder>,
     profile: Option<(Profile, Instant)>,
     capture: Option<Capture>,
@@ -239,11 +243,17 @@ impl Inner {
     /// every automatic cut-off; `disarm` decides whether to also disarm.
     fn cut_throttle(&mut self, disarm: bool) {
         self.setpoint = 0.0;
+        self.setpoint2 = 0.0;
         self.profile = None;
         self.last_sent_setpoint = None;
+        self.last_sent_setpoint2 = None;
         self.supervisor.on_zeroed();
         if let Some(driver) = self.driver.as_mut() {
-            let result = if disarm { driver.disarm() } else { driver.set_throttle(0.0) };
+            let result = if disarm {
+                driver.disarm()
+            } else {
+                driver.set_throttle(0, 0.0).and_then(|()| driver.set_throttle(1, 0.0))
+            };
             if result.is_err() {
                 // The polite way failed: use the one that cannot fail.
                 driver.estop();
@@ -271,6 +281,7 @@ impl Inner {
             driver_options: self.driver_options.clone(),
             actuator: self.actuator_state(),
             setpoint: self.setpoint,
+            setpoint2: self.setpoint2,
             recording: self.recorder.as_ref().map(|r| RecordingStatus {
                 id: r.id().to_string(),
                 path: r.dir().to_string_lossy().into_owned(),
@@ -353,6 +364,8 @@ impl Bench {
             driver_options: Vec::new(),
             setpoint: 0.0,
             last_sent_setpoint: None,
+            setpoint2: 0.0,
+            last_sent_setpoint2: None,
             recorder: None,
             profile: None,
             capture: None,
@@ -561,6 +574,7 @@ impl Bench {
                     let previous = inner.status.as_ref().map(|s| s.actuator);
                     if status.actuator == ActuatorState::Failsafe && previous != Some(ActuatorState::Failsafe) {
                         inner.setpoint = 0.0;
+                        inner.setpoint2 = 0.0;
                         inner.profile = None;
                         inner.supervisor.on_zeroed();
                         alarms.push(inner.alarm(AlarmLevel::Critical, "device_failsafe", "The board stopped the motor because it lost contact with this application. Disarm to reset."));
@@ -598,8 +612,10 @@ impl Bench {
         inner.assumed = None;
         inner.driver = None; // rebuilt, disarmed, after reconnecting
         inner.setpoint = 0.0;
+        inner.setpoint2 = 0.0;
         inner.profile = None;
         inner.last_sent_setpoint = None;
+        inner.last_sent_setpoint2 = None;
         inner.capture = None;
         inner.supervisor.on_zeroed();
         inner.lost_at = Some(Instant::now());
@@ -625,6 +641,7 @@ impl Bench {
         }
         if !inner.is_armed() {
             inner.last_sent_setpoint = None;
+            inner.last_sent_setpoint2 = None;
             return;
         }
 
@@ -650,12 +667,29 @@ impl Bench {
         let shaped = inner.supervisor.shape_setpoint(inner.setpoint, now);
         let stale = inner.last_sent_setpoint.map_or(true, |(value, at)| (value - shaped).abs() > 1e-4 || at.elapsed() >= SETPOINT_REFRESH);
         if stale {
-            let result = inner.driver.as_mut().map(|d| d.set_throttle(shaped));
+            let result = inner.driver.as_mut().map(|d| d.set_throttle(0, shaped));
             match result {
                 Some(Ok(())) => inner.last_sent_setpoint = Some((shaped, now)),
                 Some(Err(e)) => {
                     inner.cut_throttle(true);
                     alarms.push(inner.alarm(AlarmLevel::Critical, "throttle_rejected", format!("The throttle command failed: {e}. Throttle cut.")));
+                    return;
+                }
+                None => {}
+            }
+        }
+
+        // ESC2: same shaping and refresh rule, independent of the profile
+        // (which drives it through `esc2` modes, not implemented yet).
+        let shaped2 = inner.supervisor.shape_setpoint2(inner.setpoint2, now);
+        let stale2 = inner.last_sent_setpoint2.map_or(true, |(value, at)| (value - shaped2).abs() > 1e-4 || at.elapsed() >= SETPOINT_REFRESH);
+        if stale2 {
+            let result = inner.driver.as_mut().map(|d| d.set_throttle(1, shaped2));
+            match result {
+                Some(Ok(())) => inner.last_sent_setpoint2 = Some((shaped2, now)),
+                Some(Err(e)) => {
+                    inner.cut_throttle(true);
+                    alarms.push(inner.alarm(AlarmLevel::Critical, "throttle_rejected", format!("ESC2's throttle command failed: {e}. Throttle cut.")));
                 }
                 None => {}
             }
@@ -743,6 +777,7 @@ impl Bench {
         inner.driver = Some(driver);
         inner.driver_kind = Some(kind);
         inner.setpoint = 0.0;
+        inner.setpoint2 = 0.0;
         inner.dirty = true;
         Ok(())
     }
@@ -761,6 +796,7 @@ impl Bench {
         };
         inner.supervisor.check_arm(&pre)?;
         inner.setpoint = 0.0;
+        inner.setpoint2 = 0.0;
         inner.profile = None;
         inner.driver.as_mut().ok_or(Error::NotConnected)?.arm()?;
         inner.supervisor.on_armed(Instant::now());
@@ -775,8 +811,10 @@ impl Bench {
     pub fn disarm(&self) -> Result<()> {
         let mut inner = self.lock();
         inner.setpoint = 0.0;
+        inner.setpoint2 = 0.0;
         inner.profile = None;
         inner.last_sent_setpoint = None;
+        inner.last_sent_setpoint2 = None;
         inner.supervisor.on_zeroed();
         inner.dirty = true;
         let result = match inner.driver.as_mut() {
@@ -808,6 +846,24 @@ impl Bench {
         Ok(())
     }
 
+    /// Same as `set_throttle`, for ESC2. Rejected the same way while
+    /// disarmed or while a profile runs; the profile does not drive ESC2 yet.
+    pub fn set_throttle2(&self, fraction: f64) -> Result<()> {
+        let mut inner = self.lock();
+        if !inner.is_armed() {
+            return Err(Error::Safety("arm the output first".into()));
+        }
+        if inner.profile.is_some() {
+            return Err(Error::Safety("a profile is running; abort it to take manual control".into()));
+        }
+        if !fraction.is_finite() {
+            return Err(Error::Invalid("throttle must be a number".into()));
+        }
+        inner.setpoint2 = fraction.clamp(0.0, inner.supervisor.limits().max_throttle);
+        inner.supervisor.note_ui_alive(Instant::now());
+        Ok(())
+    }
+
     /// Emergency stop. Always succeeds, from any state, and never waits for
     /// the main state lock before stopping the motor.
     pub fn estop(&self) {
@@ -820,8 +876,10 @@ impl Bench {
                 driver.estop();
             }
             inner.setpoint = 0.0;
+            inner.setpoint2 = 0.0;
             inner.profile = None;
             inner.last_sent_setpoint = None;
+            inner.last_sent_setpoint2 = None;
             inner.supervisor.on_zeroed();
             inner.assume(ActuatorState::EStop);
             inner.alarm(AlarmLevel::Critical, "estop", "Emergency stop pressed. Clear it to arm again.")

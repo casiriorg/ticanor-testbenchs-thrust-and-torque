@@ -64,13 +64,24 @@
     "armTareOld": "The last tare was {{minutes}} min ago. Consider taring again before arming.",
     "armNoTare": "The load cells have not been tared in this session.",
     "armNotCalibrated": "At least one load cell uses nominal, uncalibrated values.",
-    "failsafeHint": "The board cut the throttle. Disarm to reset."
+    "failsafeHint": "The board cut the throttle. Disarm to reset.",
+    "physicalStopRule": "If you use the physical stop, press STOP here too, and disarm, before twisting the mushroom free. Releasing it while armed would restore the pulses at the commanded throttle.",
+    "physicalStopPressed": "Physical stop pressed: twist it free only after disarming.",
+    "estopCause": {
+      "command": "Emergency stop pressed.",
+      "over_current": "Emergency stop: the current went over the configured limit.",
+      "under_voltage": "Emergency stop: the voltage dropped below the configured limit.",
+      "stop_loop": "Emergency stop: the physical stop loop is open.",
+      "pm_lost": "Emergency stop: the power module stopped answering."
+    }
   },
   "throttle": {
     "title": "Throttle",
     "setpoint": "Setpoint",
     "applied": "Applied",
     "zero": "Zero",
+    "setpoint2": "ESC2 setpoint",
+    "applied2": "ESC2 applied",
     "manualOnly": "Manual mode: the ESC is not controlled by this application.",
     "profile": "Profile",
     "run": "Run",

@@ -15,7 +15,9 @@
 #define LOW 0
 #define INPUT 0
 #define OUTPUT 1
+#define INPUT_PULLUP 2
 #define A0 14
+#define A3 17
 #define A6 20
 #define A7 21
 

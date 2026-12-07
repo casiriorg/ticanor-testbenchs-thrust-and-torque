@@ -30,11 +30,14 @@ struct ProcessTransport {
 }
 
 impl ProcessTransport {
-    fn spawn(binary: &str, eeprom: Option<&std::path::Path>) -> Self {
+    fn spawn(binary: &str, eeprom: Option<&std::path::Path>, extra_env: &[(&str, &str)]) -> Self {
         let mut command = Command::new(binary);
         command.stdin(Stdio::piped()).stdout(Stdio::piped());
         if let Some(path) = eeprom {
             command.env("TB_EEPROM_FILE", path);
+        }
+        for (key, value) in extra_env {
+            command.env(key, value);
         }
         let mut child = command.spawn().expect("start host firmware");
         let stdin = child.stdin.take().unwrap();
@@ -118,7 +121,15 @@ fn mean_thrust(events: &Receiver<SessionEvent>, seconds: f64) -> f64 {
 }
 
 fn connect(binary: &str, eeprom: Option<&std::path::Path>) -> (SessionHandle, crossbeam_channel::Receiver<SessionEvent>) {
-    let (session, events) = start_session(Box::new(ProcessTransport::spawn(binary, eeprom)));
+    connect_with_env(binary, eeprom, &[])
+}
+
+fn connect_with_env(
+    binary: &str,
+    eeprom: Option<&std::path::Path>,
+    extra_env: &[(&str, &str)],
+) -> (SessionHandle, crossbeam_channel::Receiver<SessionEvent>) {
+    let (session, events) = start_session(Box::new(ProcessTransport::spawn(binary, eeprom, extra_env)));
     session.handshake().expect("handshake with host firmware");
     (session, events)
 }
@@ -147,7 +158,7 @@ fn real_firmware_handshake_stream_and_actuator_safety() {
 
     let channels = session.channels();
     let names: Vec<&str> = channels.iter().map(|c| c.name.as_str()).collect();
-    assert_eq!(names, ["thrust", "torque", "throttle"]);
+    assert_eq!(names, ["thrust", "torque", "V-226", "I-226", "throttle", "thrott2"]);
     assert_eq!(channels[0].rate_hz, 80);
     assert!((channels[0].scale - 21_898.2).abs() < 1.0, "nominal scale {}", channels[0].scale);
     assert!(!channels[0].calibrated);
@@ -162,15 +173,15 @@ fn real_firmware_handshake_stream_and_actuator_safety() {
     assert!(idle.abs() < 0.05, "idle thrust after tare: {idle} N");
 
     // Throttle is refused until armed, then drives the simulated motor.
-    assert!(matches!(session.set_throttle(0.3), Err(Error::Rejected(DeviceError::NotAllowed))));
+    assert!(matches!(session.set_throttle(0, 0.3), Err(Error::Rejected(DeviceError::NotAllowed))));
     session.arm().unwrap();
-    session.set_throttle(0.5).unwrap();
+    session.set_throttle(0, 0.5).unwrap();
     wait_status(&events, |s| s.actuator == ActuatorState::Armed && (s.throttle - 0.5).abs() < 0.01);
     let running = mean_thrust(&events, 0.6);
     assert!((running - 7.5).abs() < 0.6, "thrust at 50 %: {running} N (model: 30 N x 0.5^2)");
 
     // Above the firmware ceiling (60 % by default) the command is clamped.
-    session.set_throttle(1.0).unwrap();
+    session.set_throttle(0, 1.0).unwrap();
     let status = wait_status(&events, |s| s.throttle > 0.5999);
     assert!(status.throttle <= 0.6 + 1e-9);
     assert_eq!(status.pulse_us, 1600);
@@ -190,7 +201,29 @@ fn real_firmware_handshake_stream_and_actuator_safety() {
     assert!(session.arm().is_err());
     session.clear_estop().unwrap();
     session.arm().unwrap();
+
+    // ESC2 is independent of ESC1 and shares the same ceiling.
+    session.set_throttle(1, 1.0).unwrap();
+    let status = wait_status(&events, |s| s.throttle2 > 0.5999);
+    assert!(status.throttle2 <= 0.6 + 1e-9, "ESC2 throttle {} above the ceiling", status.throttle2);
+    assert_eq!(status.pulse_us2, 1600);
+    assert!(status.throttle < 1e-9, "ESC1 must stay at zero while only ESC2 was commanded");
+
+    // The simulated PM03D (INA226) answers and reports a plausible voltage.
+    let status = wait_status(&events, |_| true);
+    assert!(status.pm_present, "the simulated PM03D should be found during the scan");
+    assert!((20_000..24_000).contains(&status.last_voltage_mv), "voltage {} mV", status.last_voltage_mv);
     session.disarm().unwrap();
+
+    // Over-current trip: the simulated current rises with throttle (2 A idle
+    // up to ~32 A); a low ceiling here is comfortably exceeded at 50 %.
+    session.set_param(SCOPE_GLOBAL, global_field::CURRENT_MAX_MA, 4_000u32.to_le_bytes()).unwrap();
+    session.arm().unwrap();
+    session.set_throttle(0, 0.5).unwrap();
+    let status = wait_status(&events, |s| s.actuator == ActuatorState::EStop);
+    assert_eq!(status.estop_cause, Some(tb_core::domain::EstopCause::OverCurrent));
+    assert_eq!(status.throttle, 0.0);
+    session.clear_estop().unwrap();
 
     assert_eq!(session.stats().frames_lost, 0);
     assert_eq!(session.stats().decode_errors, 0);
@@ -226,5 +259,25 @@ fn real_firmware_persists_calibration_in_eeprom() {
     assert!(torque.calibrated);
     assert_eq!(u32::from_le_bytes(session.get_param(SCOPE_GLOBAL, global_field::WATCHDOG_MS).unwrap()), 500);
     assert_eq!(session.get_param(SCOPE_GLOBAL, global_field::DEVICE_UID).unwrap(), uid);
+    session.close();
+}
+
+#[test]
+fn real_firmware_stop_loop_sense_latches_and_blocks_arming() {
+    let Some(binary) = binary() else {
+        return;
+    };
+    // Pin 11 is free on the reference board; TB_SIM_ESTOP_LEVEL fixes what
+    // digitalRead() on it returns for this process's lifetime.
+    let (session, events) = connect_with_env(&binary, None, &[("TB_SIM_ESTOP_LEVEL", "1")]);
+    let events = as_std(events);
+    session.set_param(SCOPE_GLOBAL, global_field::ESTOP_SENSE_PIN, 11u32.to_le_bytes()).unwrap();
+    session.set_param(SCOPE_GLOBAL, global_field::ESTOP_SENSE_ACTIVE, 1u32.to_le_bytes()).unwrap();
+
+    let status = wait_status(&events, |s| s.estop_loop_open);
+    assert_eq!(status.actuator, ActuatorState::EStop);
+    assert_eq!(status.estop_cause, Some(tb_core::domain::EstopCause::StopLoop));
+    assert!(session.arm().is_err(), "arming must be refused while the stop loop reads open");
+    assert!(session.clear_estop().is_err(), "clearing must be refused while the loop is still open");
     session.close();
 }

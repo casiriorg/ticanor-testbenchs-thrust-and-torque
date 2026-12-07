@@ -19,13 +19,15 @@ bool isArmed(const ThrottleController& throttle) {
   return throttle.state() == proto::ActuatorState::Armed;
 }
 
-// Pins that must never be reassigned as the HX711 RATE output.
+// Pins that must never be reassigned as the HX711 RATE, buzzer or stop-loop
+// sense pin: every signal already wired to something else.
 bool isFreeDigitalPin(uint32_t pin) {
   if (pin < 2 || pin > 19) {
     return false;
   }
   return pin != pins::kThrustDout && pin != pins::kThrustSck && pin != pins::kTorqueDout &&
-         pin != pins::kTorqueSck && pin != pins::kEscPwm;
+         pin != pins::kTorqueSck && pin != pins::kEscPwm && pin != pins::kEscPwm2 &&
+         pin != pins::kRpmSensor && pin != pins::kIrAnalog;
 }
 
 }  // namespace
@@ -48,7 +50,7 @@ void CommandHandler::sendInfo() {
   p[3] = version::kPatch;
   proto::put32(p + 4, ctx_.config.data().global.deviceUid);
   p[8] = ctx_.sensorCount;
-  uint16_t caps = proto::kCapPwmActuator;
+  uint16_t caps = proto::kCapPwmActuator | proto::kCapPwm2;
   if (ctx_.config.data().global.ratePin != 255) {
     caps |= proto::kCapRatePin;
   }
@@ -86,13 +88,13 @@ void CommandHandler::sendParam(uint8_t scope, uint8_t field, uint32_t rawValue) 
 
 ChannelConfig* CommandHandler::channelConfig(uint8_t channelId) {
   DeviceConfig& config = ctx_.config.data();
-  if (channelId == channel::kThrust) {
-    return &config.loadCells[0];
+  switch (channelId) {
+    case channel::kThrust: return &config.channels[kCalThrust];
+    case channel::kTorque: return &config.channels[kCalTorque];
+    case channel::kVoltage: return &config.channels[kCalVoltage];
+    case channel::kCurrent: return &config.channels[kCalCurrent];
+    default: return nullptr;
   }
-  if (channelId == channel::kTorque) {
-    return &config.loadCells[1];
-  }
-  return nullptr;
 }
 
 bool CommandHandler::readParam(uint8_t scope, uint8_t field, uint32_t& raw) {
@@ -109,6 +111,14 @@ bool CommandHandler::readParam(uint8_t scope, uint8_t field, uint32_t& raw) {
       case GlobalField::RateSps: raw = g.rateSps; return true;
       case GlobalField::DisarmedOutput: raw = g.disarmedOutput; return true;
       case GlobalField::DeviceUid: raw = g.deviceUid; return true;
+      case GlobalField::CurrentMaxMa: raw = g.currentMaxMa; return true;
+      case GlobalField::CurrentTripMs: raw = g.currentTripMs; return true;
+      case GlobalField::VoltageMinMv: raw = g.voltageMinMv; return true;
+      case GlobalField::BuzzerPin: raw = g.buzzerPin; return true;
+      case GlobalField::EStopSensePin: raw = g.estopSensePin; return true;
+      case GlobalField::EStopSenseActive: raw = g.estopSenseActive; return true;
+      case GlobalField::PmI2cAddr: raw = g.pmI2cAddr; return true;
+      case GlobalField::PmShuntMicroOhm: raw = g.pmShuntMicroOhm; return true;
     }
     return false;
   }
@@ -218,6 +228,38 @@ Err CommandHandler::writeGlobalParam(uint8_t field, uint32_t v) {
       break;
     case GlobalField::DeviceUid:
       return Err::NotAllowed;
+    case GlobalField::CurrentMaxMa:
+      if (v > 200000UL) return Err::BadValue;
+      g.currentMaxMa = v;
+      break;
+    case GlobalField::CurrentTripMs:
+      if (v < 10 || v > 2000) return Err::BadValue;
+      g.currentTripMs = static_cast<uint16_t>(v);
+      break;
+    case GlobalField::VoltageMinMv:
+      if (v > 60000UL) return Err::BadValue;
+      g.voltageMinMv = v;
+      break;
+    case GlobalField::BuzzerPin:
+      if (v != 255 && !isFreeDigitalPin(v)) return Err::BadValue;
+      g.buzzerPin = static_cast<uint8_t>(v);
+      break;
+    case GlobalField::EStopSensePin:
+      if (v != 255 && !isFreeDigitalPin(v)) return Err::BadValue;
+      g.estopSensePin = static_cast<uint8_t>(v);
+      break;
+    case GlobalField::EStopSenseActive:
+      if (v > 1) return Err::BadValue;
+      g.estopSenseActive = static_cast<uint8_t>(v);
+      break;
+    case GlobalField::PmI2cAddr:
+      if (v != 0 && (v < 0x40 || v > 0x4F)) return Err::BadValue;
+      g.pmI2cAddr = static_cast<uint8_t>(v);
+      break;
+    case GlobalField::PmShuntMicroOhm:
+      if (v < 1 || v > 100000UL) return Err::BadValue;
+      g.pmShuntMicroOhm = v;
+      break;
     default:
       return Err::BadValue;
   }
@@ -288,28 +330,44 @@ void CommandHandler::handle(uint8_t type, uint8_t seq, const uint8_t* payload, u
     case Cmd::Arm:
       if (len != 2) return nack(type, seq, Err::BadLength);
       if (proto::get16(payload) != proto::kArmMagic) return nack(type, seq, Err::BadValue);
+      if (ctx_.estopLoopOpen()) return nack(type, seq, Err::NotAllowed);
+      ctx_.powerMonitor.rescanIfMissing();
       if (!ctx_.throttle.arm(nowMs)) return nack(type, seq, Err::NotAllowed);
+      ctx_.buzzer.armed();
       return ack(type, seq);
 
     case Cmd::Disarm:
       ctx_.throttle.disarm();
+      ctx_.buzzer.disarmed();
       return ack(type, seq);
 
-    case Cmd::SetThrottle:
-      if (len != 2) return nack(type, seq, Err::BadLength);
-      if (!ctx_.throttle.setTarget(proto::get16(payload))) {
+    case Cmd::SetThrottle: {
+      if (len != 2 && len != 3) return nack(type, seq, Err::BadLength);
+      const uint8_t index = len == 3 ? payload[2] : 0;
+      if (index >= kOutputCount) return nack(type, seq, Err::BadValue);
+      if (!ctx_.throttle.setTarget(proto::get16(payload), index)) {
         return nack(type, seq, Err::NotAllowed);
       }
       return ack(type, seq);
+    }
 
     case Cmd::EStop:
-      ctx_.throttle.estop();
+      ctx_.throttle.estop(proto::EstopCause::Command);
+      ctx_.buzzer.estop();
       return ack(type, seq);
 
     case Cmd::ClearEStop:
       if (len != 2) return nack(type, seq, Err::BadLength);
       if (proto::get16(payload) != proto::kArmMagic) return nack(type, seq, Err::BadValue);
+      // Twist the stop button free first: clearing while the loop is still
+      // open would only have the next loop pass latch it again.
+      if (ctx_.estopLoopOpen()) return nack(type, seq, Err::NotAllowed);
       if (!ctx_.throttle.clearEstop()) return nack(type, seq, Err::NotAllowed);
+      return ack(type, seq);
+
+    case Cmd::Beep:
+      if (len != 5) return nack(type, seq, Err::BadLength);
+      ctx_.buzzer.beep(payload[0], proto::get16(payload + 1), proto::get16(payload + 3));
       return ack(type, seq);
   }
   nack(type, seq, Err::UnknownCommand);

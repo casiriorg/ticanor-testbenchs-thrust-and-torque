@@ -35,19 +35,28 @@ export interface DeviceInfo {
   defaults_loaded: boolean;
 }
 
+export type EstopCause = "command" | "over_current" | "under_voltage" | "stop_loop" | "pm_lost";
+
 export interface DeviceStatus {
   actuator: ActuatorState;
   streaming: boolean;
   config_dirty: boolean;
   defaults_loaded: boolean;
   tx_overflow: boolean;
+  pm_present: boolean;
+  estop_loop_open: boolean;
   throttle: number;
   pulse_us: number;
+  throttle2: number;
+  pulse_us2: number;
   tx_dropped: number;
   crc_errors: number;
   loop_max_us: number;
   watchdog_trips: number;
+  estop_cause: EstopCause | null;
   uptime_ms: number;
+  last_voltage_mv: number;
+  last_current_ma: number;
 }
 
 export interface LinkStats {
@@ -98,6 +107,7 @@ export interface BenchSnapshot {
   driver_options: DriverOption[];
   actuator: ActuatorState | null;
   setpoint: number;
+  setpoint2: number;
   recording: RecordingStatus | null;
   profile: ProfileStatus | null;
   tare_age_s: number | null;

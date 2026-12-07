@@ -19,6 +19,11 @@ pub fn set_throttle(state: State<'_, AppState>, fraction: f64) -> CommandResult<
     state.bench.set_throttle(fraction)
 }
 
+#[tauri::command(async)]
+pub fn set_throttle2(state: State<'_, AppState>, fraction: f64) -> CommandResult<()> {
+    state.bench.set_throttle2(fraction)
+}
+
 /// Cannot fail: the emergency stop has no error path.
 #[tauri::command(async)]
 pub fn estop(state: State<'_, AppState>) {

@@ -18,8 +18,10 @@ pub trait ThrottleDriver: Send {
 
     fn disarm(&mut self) -> Result<()>;
 
-    /// Throttle as a fraction 0..1. Only valid while armed.
-    fn set_throttle(&mut self, fraction: f64) -> Result<()>;
+    /// Throttle as a fraction 0..1 for `index` (0 = ESC1, 1 = ESC2). Only
+    /// valid while armed; `index` 1 is rejected by drivers/boards without a
+    /// second output.
+    fn set_throttle(&mut self, index: u8, fraction: f64) -> Result<()>;
 
     /// Must not block and must not fail.
     fn estop(&mut self);
@@ -67,8 +69,8 @@ impl ThrottleDriver for NanoPwmDriver {
         self.session.disarm()
     }
 
-    fn set_throttle(&mut self, fraction: f64) -> Result<()> {
-        self.session.set_throttle(fraction)
+    fn set_throttle(&mut self, index: u8, fraction: f64) -> Result<()> {
+        self.session.set_throttle(index, fraction)
     }
 
     fn estop(&mut self) {
@@ -101,7 +103,7 @@ impl ThrottleDriver for ManualDriver {
         Ok(())
     }
 
-    fn set_throttle(&mut self, _fraction: f64) -> Result<()> {
+    fn set_throttle(&mut self, _index: u8, _fraction: f64) -> Result<()> {
         Err(Error::Safety("manual mode cannot command the throttle".into()))
     }
 

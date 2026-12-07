@@ -440,10 +440,10 @@ impl SessionHandle {
         self.expect_ack(Command::ClearEStop, 0)
     }
 
-    /// Throttle as a fraction 0..1.
-    pub fn set_throttle(&self, fraction: f64) -> Result<()> {
+    /// Throttle as a fraction 0..1, for output `index` (0 = ESC1, 1 = ESC2).
+    pub fn set_throttle(&self, index: u8, fraction: f64) -> Result<()> {
         let units = (fraction.clamp(0.0, 1.0) * ids::THROTTLE_FULL as f64).round() as u16;
-        self.expect_ack(Command::SetThrottle(units), 0)
+        self.expect_ack(Command::SetThrottle { throttle: units, index }, 0)
     }
 
     /// Emergency stop: bypasses the queue and is repeated in case a frame is
@@ -491,7 +491,7 @@ mod tests {
     fn handshake_streams_calibrated_samples() {
         let (session, events) = start_session(Box::new(SimDevice::new(SimOptions::default())));
         let (info, channels) = session.handshake().unwrap();
-        assert_eq!(info.channel_count, 3);
+        assert_eq!(info.channel_count, 4);
         assert_eq!(channels[0].name, "thrust");
         let mut seen = 0;
         let deadline = Instant::now() + Duration::from_secs(2);
@@ -509,9 +509,9 @@ mod tests {
     fn throttle_is_refused_until_armed_and_estop_latches() {
         let (session, events) = start_session(Box::new(SimDevice::new(SimOptions::default())));
         session.handshake().unwrap();
-        assert!(matches!(session.set_throttle(0.2), Err(Error::Rejected(DeviceError::NotAllowed))));
+        assert!(matches!(session.set_throttle(0, 0.2), Err(Error::Rejected(DeviceError::NotAllowed))));
         session.arm().unwrap();
-        session.set_throttle(0.2).unwrap();
+        session.set_throttle(0, 0.2).unwrap();
         wait_status(&events, |s| s.actuator == ActuatorState::Armed && s.throttle > 0.05);
         session.estop();
         let status = wait_status(&events, |s| s.actuator == ActuatorState::EStop);
@@ -528,7 +528,7 @@ mod tests {
         let (session, events) = start_session(Box::new(SimDevice::new(SimOptions::default())));
         session.handshake().unwrap();
         session.arm().unwrap();
-        session.set_throttle(1.0).unwrap();
+        session.set_throttle(0, 1.0).unwrap();
         thread::sleep(Duration::from_millis(1500));
         let status = wait_status(&events, |s| s.actuator == ActuatorState::Armed);
         assert!(status.throttle <= 0.6 + 1e-9, "throttle {} above device ceiling", status.throttle);

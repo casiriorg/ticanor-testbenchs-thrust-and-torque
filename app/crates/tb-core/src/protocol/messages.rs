@@ -4,7 +4,7 @@
 
 use super::framing::Frame;
 use super::ids::{self, channel_flag, cmd, msg, status_flag};
-use crate::domain::{ActuatorState, ChannelDescriptor, DeviceInfo, DeviceStatus};
+use crate::domain::{ActuatorState, ChannelDescriptor, DeviceInfo, DeviceStatus, EstopCause};
 use crate::error::{Error, Result};
 
 /// Host -> device.
@@ -20,10 +20,12 @@ pub enum Command {
     Heartbeat,
     Arm,
     Disarm,
-    /// Throttle in device units, 0..=THROTTLE_FULL.
-    SetThrottle(u16),
+    /// Throttle in device units, 0..=THROTTLE_FULL, for output `index` (0 =
+    /// ESC1, 1 = ESC2).
+    SetThrottle { throttle: u16, index: u8 },
     EStop,
     ClearEStop,
+    Beep { count: u8, on_ms: u16, off_ms: u16 },
 }
 
 impl Command {
@@ -39,9 +41,10 @@ impl Command {
             Command::Heartbeat => cmd::HEARTBEAT,
             Command::Arm => cmd::ARM,
             Command::Disarm => cmd::DISARM,
-            Command::SetThrottle(_) => cmd::SET_THROTTLE,
+            Command::SetThrottle { .. } => cmd::SET_THROTTLE,
             Command::EStop => cmd::ESTOP,
             Command::ClearEStop => cmd::CLEAR_ESTOP,
+            Command::Beep { .. } => cmd::BEEP,
         }
     }
 
@@ -56,7 +59,21 @@ impl Command {
                 p
             }
             Command::Arm | Command::ClearEStop => ids::ARM_MAGIC.to_le_bytes().to_vec(),
-            Command::SetThrottle(value) => value.to_le_bytes().to_vec(),
+            Command::SetThrottle { throttle, index } => {
+                let mut p = throttle.to_le_bytes().to_vec();
+                // Omitting ESC1's index keeps the frame the minimal, original
+                // 2 bytes; the firmware treats a missing index as 0 anyway.
+                if *index != 0 {
+                    p.push(*index);
+                }
+                p
+            }
+            Command::Beep { count, on_ms, off_ms } => {
+                let mut p = vec![*count];
+                p.extend_from_slice(&on_ms.to_le_bytes());
+                p.extend_from_slice(&off_ms.to_le_bytes());
+                p
+            }
             _ => Vec::new(),
         }
     }
@@ -104,10 +121,16 @@ impl Command {
             }
             cmd::DISARM => Command::Disarm,
             cmd::SET_THROTTLE => {
-                need(2)?;
-                Command::SetThrottle(u16::from_le_bytes([p[0], p[1]]))
+                if p.len() != 2 && p.len() != 3 {
+                    return Err(Error::Protocol(format!("command 0x{:02X}: bad length {}", frame.kind, p.len())));
+                }
+                Command::SetThrottle { throttle: u16::from_le_bytes([p[0], p[1]]), index: p.get(2).copied().unwrap_or(0) }
             }
             cmd::ESTOP => Command::EStop,
+            cmd::BEEP => {
+                need(5)?;
+                Command::Beep { count: p[0], on_ms: u16::from_le_bytes([p[1], p[2]]), off_ms: u16::from_le_bytes([p[3], p[4]]) }
+            }
             other => return Err(Error::Protocol(format!("unknown command 0x{other:02X}"))),
         })
     }
@@ -219,7 +242,7 @@ impl DeviceMessage {
                 DeviceMessage::Nack { cmd: p[0], seq: p[1], error: p[2] }
             }
             msg::STATUS => {
-                if p.len() < 17 {
+                if p.len() < 28 {
                     return Err(short());
                 }
                 let actuator = ActuatorState::from_code(p[0])
@@ -231,13 +254,20 @@ impl DeviceMessage {
                     config_dirty: flags & status_flag::CONFIG_DIRTY != 0,
                     defaults_loaded: flags & status_flag::DEFAULTS_LOADED != 0,
                     tx_overflow: flags & status_flag::TX_OVERFLOW != 0,
+                    pm_present: flags & status_flag::PM_PRESENT != 0,
+                    estop_loop_open: flags & status_flag::ESTOP_LOOP_OPEN != 0,
                     throttle: u16_at(p, 2) as f64 / ids::THROTTLE_FULL as f64,
                     pulse_us: u16_at(p, 4),
-                    tx_dropped: u16_at(p, 6),
-                    crc_errors: u16_at(p, 8),
-                    loop_max_us: u16_at(p, 10),
-                    watchdog_trips: p[12],
-                    uptime_ms: u32_at(p, 13),
+                    throttle2: u16_at(p, 6) as f64 / ids::THROTTLE_FULL as f64,
+                    pulse_us2: u16_at(p, 8),
+                    tx_dropped: u16_at(p, 10),
+                    crc_errors: u16_at(p, 12),
+                    loop_max_us: u16_at(p, 14),
+                    watchdog_trips: p[16],
+                    estop_cause: EstopCause::from_code(p[17]),
+                    uptime_ms: u32_at(p, 18),
+                    last_voltage_mv: u16_at(p, 22),
+                    last_current_ma: u32_at(p, 24),
                 })
             }
             msg::PARAM => {
@@ -297,15 +327,22 @@ impl DeviceMessage {
                 let flags = (s.streaming as u8 * status_flag::STREAMING)
                     | (s.config_dirty as u8 * status_flag::CONFIG_DIRTY)
                     | (s.defaults_loaded as u8 * status_flag::DEFAULTS_LOADED)
-                    | (s.tx_overflow as u8 * status_flag::TX_OVERFLOW);
+                    | (s.tx_overflow as u8 * status_flag::TX_OVERFLOW)
+                    | (s.pm_present as u8 * status_flag::PM_PRESENT)
+                    | (s.estop_loop_open as u8 * status_flag::ESTOP_LOOP_OPEN);
                 let mut p = vec![s.actuator.code(), flags];
                 p.extend_from_slice(&((s.throttle * ids::THROTTLE_FULL as f64).round() as u16).to_le_bytes());
                 p.extend_from_slice(&s.pulse_us.to_le_bytes());
+                p.extend_from_slice(&((s.throttle2 * ids::THROTTLE_FULL as f64).round() as u16).to_le_bytes());
+                p.extend_from_slice(&s.pulse_us2.to_le_bytes());
                 p.extend_from_slice(&s.tx_dropped.to_le_bytes());
                 p.extend_from_slice(&s.crc_errors.to_le_bytes());
                 p.extend_from_slice(&s.loop_max_us.to_le_bytes());
                 p.push(s.watchdog_trips);
+                p.push(EstopCause::code(s.estop_cause));
                 p.extend_from_slice(&s.uptime_ms.to_le_bytes());
+                p.extend_from_slice(&s.last_voltage_mv.to_le_bytes());
+                p.extend_from_slice(&s.last_current_ma.to_le_bytes());
                 p
             }
             DeviceMessage::Param { scope, field, value } => {
@@ -359,6 +396,27 @@ mod tests {
         });
         round_trip(DeviceMessage::Data { time_us: 4_000_000_000, samples: vec![(1, -5), (2, 70_000)] });
         round_trip(DeviceMessage::Nack { cmd: cmd::ARM, seq: 9, error: 4 });
+        round_trip(DeviceMessage::Status(crate::domain::DeviceStatus {
+            actuator: ActuatorState::Armed,
+            streaming: true,
+            config_dirty: false,
+            defaults_loaded: false,
+            tx_overflow: true,
+            pm_present: true,
+            estop_loop_open: false,
+            throttle: 0.25,
+            pulse_us: 1250,
+            throttle2: 0.5,
+            pulse_us2: 1500,
+            tx_dropped: 7,
+            crc_errors: 2,
+            loop_max_us: 220,
+            watchdog_trips: 1,
+            estop_cause: Some(EstopCause::OverCurrent),
+            uptime_ms: 123_456,
+            last_voltage_mv: 22_100,
+            last_current_ma: 18_750,
+        }));
     }
 
     #[test]
@@ -369,9 +427,11 @@ mod tests {
             Command::SetStream(true),
             Command::SetParam { scope: 1, field: 4, value: 21_898.0f32.to_le_bytes() },
             Command::Arm,
-            Command::SetThrottle(4321),
+            Command::SetThrottle { throttle: 4321, index: 0 },
+            Command::SetThrottle { throttle: 4321, index: 1 },
             Command::EStop,
             Command::ClearEStop,
+            Command::Beep { count: 3, on_ms: 150, off_ms: 850 },
         ] {
             let wire = encode_frame(command.kind(), 0, &command.payload()).unwrap();
             let mut frames = Vec::new();

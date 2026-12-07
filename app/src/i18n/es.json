@@ -64,13 +64,24 @@
     "armTareOld": "La última tara fue hace {{minutes}} min. Conviene tarar de nuevo antes de armar.",
     "armNoTare": "Las celdas no se han tarado en esta sesión.",
     "armNotCalibrated": "Al menos una celda usa valores nominales, sin calibrar.",
-    "failsafeHint": "La placa cortó el acelerador. Desarma para reiniciar."
+    "failsafeHint": "La placa cortó el acelerador. Desarma para reiniciar.",
+    "physicalStopRule": "Si usas el paro físico, pulsa también PARO aquí y desarma antes de girar el hongo para liberarlo. Soltarlo estando armado restituiría los pulsos al acelerador comandado.",
+    "physicalStopPressed": "Paro físico pulsado: gíralo para liberarlo solo después de desarmar.",
+    "estopCause": {
+      "command": "Paro de emergencia pulsado.",
+      "over_current": "Paro de emergencia: la corriente superó el límite configurado.",
+      "under_voltage": "Paro de emergencia: la tensión cayó por debajo del límite configurado.",
+      "stop_loop": "Paro de emergencia: el lazo del paro físico está abierto.",
+      "pm_lost": "Paro de emergencia: el módulo de potencia dejó de responder."
+    }
   },
   "throttle": {
     "title": "Acelerador",
     "setpoint": "Consigna",
     "applied": "Aplicado",
     "zero": "Cero",
+    "setpoint2": "Consigna ESC2",
+    "applied2": "Aplicado ESC2",
     "manualOnly": "Modo manual: esta aplicación no controla el ESC.",
     "profile": "Perfil",
     "run": "Ejecutar",

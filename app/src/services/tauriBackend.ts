@@ -55,6 +55,7 @@ export const tauriBackend: Backend = {
   arm: (confirmed) => invoke("arm", { confirmed }),
   disarm: () => invoke("disarm"),
   setThrottle: (fraction) => invoke("set_throttle", { fraction }),
+  setThrottle2: (fraction) => invoke("set_throttle2", { fraction }),
   estop: () => invoke("estop"),
   clearEstop: () => invoke("clear_estop"),
   uiAlive: () => invoke("ui_alive"),

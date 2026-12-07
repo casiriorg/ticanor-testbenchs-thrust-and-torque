@@ -30,6 +30,7 @@ export interface Backend {
   arm(confirmed: boolean): Promise<void>;
   disarm(): Promise<void>;
   setThrottle(fraction: number): Promise<void>;
+  setThrottle2(fraction: number): Promise<void>;
   estop(): Promise<void>;
   clearEstop(): Promise<void>;
   uiAlive(): Promise<void>;

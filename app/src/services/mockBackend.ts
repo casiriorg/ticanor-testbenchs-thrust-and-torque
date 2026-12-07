@@ -43,7 +43,10 @@ function channel(id: number, sensor_type: number, unit: number, scale: number, n
   return { id, sensor_type, unit, enabled: true, invert: false, calibrated: id === 16, rate_hz: id === 16 ? 50 : 80, gain: 128, offset: 0, scale, cal_time: 0, name };
 }
 
-const channels = [channel(1, 1, 1, THRUST_SCALE, "thrust"), channel(2, 2, 2, THRUST_SCALE / 0.04, "torque"), channel(16, 64, 7, 10000, "throttle")];
+const channels = [
+  channel(1, 1, 1, THRUST_SCALE, "thrust"), channel(2, 2, 2, THRUST_SCALE / 0.04, "torque"),
+  channel(16, 64, 7, 10000, "throttle"), channel(17, 64, 7, 10000, "thrott2"),
+];
 const globals: Record<string, number> = { pwm_min_us: 1000, pwm_max_us: 2000, pwm_freq_hz: 50, watchdog_ms: 300, throttle_max: 6000, slew_per_sec: 5000, rate_pin: 255, rate_sps: 80, disarmed_output: 0, device_uid: 0x53494d31 };
 
 let handlers: ((event: BenchEvent) => void)[] = [];
@@ -52,6 +55,8 @@ let driver: BenchSnapshot["driver"] = null;
 let actuator: ActuatorState = "disarmed";
 let setpoint = 0;
 let applied = 0;
+let setpoint2 = 0;
+let applied2 = 0;
 let level = 0;
 let clock = 0;
 let tareAt: number | null = null;
@@ -74,15 +79,22 @@ function alarm(level_: Alarm["level"], code: string, message: string) {
 function snapshot(): BenchSnapshot {
   return {
     connection: connected ? { state: "connected", port: "simulator" } : { state: "searching" },
-    simulated: connected, device: connected ? { protocol_version: 1, firmware: "0.1.0", uid: globals.device_uid, channel_count: 3, capabilities: 1, defaults_loaded: false } : null,
+    simulated: connected, device: connected ? { protocol_version: 2, firmware: "1.3.0", uid: globals.device_uid, channel_count: channels.length, capabilities: 1 | 4, defaults_loaded: false } : null,
     channels: connected ? channels : [],
-    status: connected ? { actuator, streaming: true, config_dirty: false, defaults_loaded: false, tx_overflow: false, throttle: applied, pulse_us: Math.round(1000 + 1000 * applied), tx_dropped: 0, crc_errors: 0, loop_max_us: 180, watchdog_trips: 0, uptime_ms: Math.round(clock * 1000) } : null,
+    status: connected ? {
+      actuator, streaming: true, config_dirty: false, defaults_loaded: false, tx_overflow: false,
+      pm_present: false, estop_loop_open: false,
+      throttle: applied, pulse_us: Math.round(1000 + 1000 * applied),
+      throttle2: applied2, pulse_us2: Math.round(1000 + 1000 * applied2),
+      tx_dropped: 0, crc_errors: 0, loop_max_us: 180, watchdog_trips: 0, estop_cause: null,
+      uptime_ms: Math.round(clock * 1000), last_voltage_mv: 0, last_current_ma: 0,
+    } : null,
     link: { frames_received: Math.round(clock * 220), frames_lost: 0, decode_errors: 0 },
     driver, driver_options: [
       { kind: "nano_pwm", available: true, detail: "D9", experimental: false },
       { kind: "manual", available: true, detail: "", experimental: false },
     ],
-    actuator: connected ? actuator : null, setpoint,
+    actuator: connected ? actuator : null, setpoint, setpoint2,
     recording: recording ? { id: recording.id, path: `mock/${recording.id}`, elapsed_s: clock - recording.started, rows: recording.samples.length, dropped_rows: 0 } : null,
     profile: profile ? { name: profile.profile.name, elapsed_s: clock - profile.started, total_s: profile.profile.steps.reduce((s, x) => s + x.duration_s, 0) } : null,
     tare_age_s: tareAt === null ? null : clock - tareAt, alarms,
@@ -125,7 +137,8 @@ function tick() {
         if (value === null) { profile = null; setpoint = 0; alarm("info", "profile_done", "The throttle profile finished."); } else setpoint = value;
       }
       applied = setpoint < applied ? setpoint : Math.min(setpoint, applied + settings.safety.max_rise_per_s * (dt / 4));
-    } else applied = 0;
+      applied2 = setpoint2 < applied2 ? setpoint2 : Math.min(setpoint2, applied2 + settings.safety.max_rise_per_s * (dt / 4));
+    } else { applied = 0; applied2 = 0; }
     level += (applied - level) * (1 - Math.exp(-(dt / 4) / 0.08));
     batch.push(toSample(0, clock), toSample(1, clock + 0.006));
     if (actuator === "armed" && i % 2 === 0) batch.push({ channel: 16, t: clock, raw: Math.round(applied * 10000), value: applied });
@@ -225,11 +238,12 @@ export const mockBackend: Backend = {
     need(driver === "nano_pwm", "the selected throttle mode cannot command the ESC");
     need(actuator === "disarmed", "not in a state that can be armed");
     need(confirmed, "confirm that the propeller area is clear");
-    actuator = "armed"; setpoint = 0;
+    actuator = "armed"; setpoint = 0; setpoint2 = 0;
   },
-  async disarm() { if (actuator !== "e_stop") actuator = "disarmed"; setpoint = 0; profile = null; },
+  async disarm() { if (actuator !== "e_stop") actuator = "disarmed"; setpoint = 0; setpoint2 = 0; profile = null; },
   async setThrottle(fraction) { need(actuator === "armed", "arm the output first"); need(!profile, "a profile is running; abort it to take manual control"); setpoint = Math.max(0, Math.min(settings.safety.max_throttle, fraction)); },
-  async estop() { actuator = "e_stop"; setpoint = 0; profile = null; alarm("critical", "estop", "Emergency stop pressed. Clear it to arm again."); },
+  async setThrottle2(fraction) { need(actuator === "armed", "arm the output first"); need(!profile, "a profile is running; abort it to take manual control"); setpoint2 = Math.max(0, Math.min(settings.safety.max_throttle, fraction)); },
+  async estop() { actuator = "e_stop"; setpoint = 0; setpoint2 = 0; profile = null; alarm("critical", "estop", "Emergency stop pressed. Clear it to arm again."); },
   async clearEstop() { if (actuator === "e_stop") actuator = "disarmed"; },
   async uiAlive() {},
   async builtinProfiles() {

@@ -12,7 +12,9 @@ namespace {
 
 constexpr uint16_t kMagic = 0x5442;  // "TB"
 // Bump when DeviceConfig changes layout; older images are then discarded.
-constexpr uint8_t kLayoutVersion = 1;
+// 2: v1.3 adds the voltage/current calibration channels and the electrical
+// protection, buzzer and stop-sense globals.
+constexpr uint8_t kLayoutVersion = 2;
 constexpr int kEepromBase = 0;
 
 struct Header {
@@ -56,10 +58,14 @@ uint16_t imageCrc(const Header& header, const DeviceConfig& config) {
 
 void ConfigStore::loadDefaults() {
   const uint32_t uid = config_.global.deviceUid;
-  config_.loadCells[0] =
+  config_.channels[kCalThrust] =
       defaultChannel(proto::SensorType::LoadCellThrust, defaults::kThrustCountsPerNewton);
-  config_.loadCells[1] =
+  config_.channels[kCalTorque] =
       defaultChannel(proto::SensorType::LoadCellTorque, defaults::kTorqueCountsPerNewtonMetre);
+  config_.channels[kCalVoltage] =
+      defaultChannel(proto::SensorType::Voltage, defaults::kVoltageCountsPerVolt);
+  config_.channels[kCalCurrent] =
+      defaultChannel(proto::SensorType::Current, defaults::kCurrentCountsPerAmp);
 
   GlobalConfig& g = config_.global;
   g.pwmMinUs = defaults::kPwmMinUs;
@@ -73,6 +79,14 @@ void ConfigStore::loadDefaults() {
   g.disarmedOutput = defaults::kDisarmedOutput;
   g.reserved = 0;
   g.deviceUid = uid;
+  g.currentMaxMa = defaults::kCurrentMaxMa;
+  g.currentTripMs = defaults::kCurrentTripMs;
+  g.voltageMinMv = defaults::kVoltageMinMv;
+  g.buzzerPin = defaults::kBuzzerPin;
+  g.estopSensePin = defaults::kEStopSensePin;
+  g.estopSenseActive = defaults::kEStopSenseActive;
+  g.pmI2cAddr = defaults::kPmI2cAddr;
+  g.pmShuntMicroOhm = defaults::kPmShuntMicroOhm;
   dirty_ = true;
 }
 
