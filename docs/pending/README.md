@@ -9,7 +9,6 @@ content into the main docs, delete the spec here and update this table. Order re
 |---|---|
 | [hardware-validation.md](hardware-validation.md) | First runs on the real bench; must be done before trusting anything |
 | [throttle-profiles.md](throttle-profiles.md) | Eased test profiles with pauses and ramps, editor and Monitor panel |
-| [one-point-check.md](one-point-check.md) | Check point function for the session's quick check |
 | [crosstalk-calibration.md](crosstalk-calibration.md) | Thrust/torque cross-talk measured during calibration, optional correction |
 | [tyto-export.md](tyto-export.md) | Export and import in the Tyto Robotics / RCbenchmark column layout |
 

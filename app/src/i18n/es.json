@@ -89,6 +89,21 @@
     "running": "{{name}} · {{elapsed}} / {{total}}",
     "armFirst": "Arma la salida para comandar el acelerador."
   },
+  "check": {
+    "open": "Verificar punto…",
+    "title": "Verificar punto: {{name}}",
+    "mass": "Masa (g)",
+    "ratio": "Relación de fuerza",
+    "arm": "Brazo de palanca (mm)",
+    "run": "Verificar",
+    "checking": "Verificando…",
+    "reference": "Referencia",
+    "reading": "Lectura",
+    "difference": "Diferencia",
+    "tolerance": "tolerancia",
+    "pass": "Aprueba",
+    "fail": "Falla"
+  },
   "live": {
     "tare": "Tarar",
     "taring": "Tarando…",

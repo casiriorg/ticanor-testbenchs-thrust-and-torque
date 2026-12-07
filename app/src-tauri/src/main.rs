@@ -61,6 +61,7 @@ fn main() {
             controllers::device::load_device_defaults,
             controllers::device::apply_load_cell_profile,
             controllers::device::capture_calibration_point,
+            controllers::device::check_point,
             controllers::device::fit_calibration,
             controllers::device::apply_calibration,
             controllers::recording::start_recording,

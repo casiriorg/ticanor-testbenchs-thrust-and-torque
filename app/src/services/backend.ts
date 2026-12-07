@@ -8,7 +8,7 @@
 import { mockBackend } from "./mockBackend";
 import { tauriBackend } from "./tauriBackend";
 import type {
-  AppSettings, BenchEvent, BenchSnapshot, CalFit, CalPoint, CurvePoint, DriverKind, PortCandidate, Profile,
+  AppSettings, BenchEvent, BenchSnapshot, CalFit, CalPoint, CheckPointResult, CurvePoint, DriverKind, PortCandidate, Profile,
   RawCapture, RecordingData, RecordingStatus, RecordingSummary, Reference, Series, SessionMeta, Spectrum, Stats, TestSetup,
 } from "./types";
 
@@ -48,6 +48,7 @@ export interface Backend {
   captureCalibrationPoint(channel: number, kind: "thrust" | "torque", massG: number): Promise<CalPoint>;
   fitCalibration(points: CalPoint[]): Promise<CalFit>;
   applyCalibration(channel: number, points: CalPoint[]): Promise<CalFit>;
+  checkPoint(channel: number, massG: number, geometry: number | null): Promise<CheckPointResult>;
 
   startRecording(setup: TestSetup): Promise<RecordingStatus>;
   stopRecording(): Promise<SessionMeta>;

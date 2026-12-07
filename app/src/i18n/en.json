@@ -89,6 +89,21 @@
     "running": "{{name}} · {{elapsed}} / {{total}}",
     "armFirst": "Arm the output to command the throttle."
   },
+  "check": {
+    "open": "Check point…",
+    "title": "Check point: {{name}}",
+    "mass": "Mass (g)",
+    "ratio": "Force ratio",
+    "arm": "Lever arm (mm)",
+    "run": "Check",
+    "checking": "Checking…",
+    "reference": "Reference",
+    "reading": "Reading",
+    "difference": "Difference",
+    "tolerance": "tolerance",
+    "pass": "Pass",
+    "fail": "Fail"
+  },
   "live": {
     "tare": "Tare",
     "taring": "Taring…",

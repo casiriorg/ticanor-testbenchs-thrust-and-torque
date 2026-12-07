@@ -5,7 +5,7 @@
 
 import type { Backend } from "./backend";
 import type {
-  ActuatorState, Alarm, AppSettings, BenchEvent, BenchSnapshot, CalPoint, ChannelDescriptor, CurvePoint, Profile,
+  ActuatorState, Alarm, AppSettings, BenchEvent, BenchSnapshot, CalPoint, CheckPointResult, ChannelDescriptor, CurvePoint, Profile,
   RecordingData, RecordingSummary, Reference, Sample, Series, TestSetup,
 } from "./types";
 
@@ -19,6 +19,7 @@ const settings: AppSettings = {
   display: { window_s: 20, smoothing_samples: 1, mains_filter: "off" },
   calibration: { torque_arm_mm: 30.2, force_ratio: 1, capture_seconds: 3, thrust_points_g: [0, 500, 1000, 2000, 3000], torque_points_g: [0, 100, 200, 500] },
   tare_max_age_min: 10, channel_names: {}, channel_load_cell: { "1": "bar_10kg", "2": "bar_10kg" },
+  channel_nonlinearity_pct: {}, check_tolerance_pct: 0.5,
 };
 
 const reference: Reference = {
@@ -63,6 +64,7 @@ let tareAt: number | null = null;
 let alarms: Alarm[] = [];
 let profile: { profile: Profile; started: number } | null = null;
 let recording: { id: string; started: number; samples: Sample[]; setup: TestSetup } | null = null;
+let lastChecks: Record<string, CheckPointResult> = {};
 const library = new Map<string, RecordingData>();
 const noise = () => (Math.random() + Math.random() + Math.random() - 1.5) * 60;
 
@@ -97,7 +99,7 @@ function snapshot(): BenchSnapshot {
     actuator: connected ? actuator : null, setpoint, setpoint2,
     recording: recording ? { id: recording.id, path: `mock/${recording.id}`, elapsed_s: clock - recording.started, rows: recording.samples.length, dropped_rows: 0 } : null,
     profile: profile ? { name: profile.profile.name, elapsed_s: clock - profile.started, total_s: profile.profile.steps.reduce((s, x) => s + x.duration_s, 0) } : null,
-    tare_age_s: tareAt === null ? null : clock - tareAt, alarms,
+    tare_age_s: tareAt === null ? null : clock - tareAt, last_checks: lastChecks, alarms,
   };
 }
 
@@ -297,7 +299,28 @@ export const mockBackend: Backend = {
     const fit = await mockBackend.fitCalibration(points);
     const index = channels.findIndex((c) => c.id === ch);
     channels[index] = { ...channels[index], scale: fit.scale, offset: Math.round(fit.offset), invert: fit.invert, calibrated: true, cal_time: Math.round(Date.now() / 1000) };
+    settings.channel_nonlinearity_pct = { ...settings.channel_nonlinearity_pct, [String(ch)]: fit.nonlinearity_pct };
     return fit;
+  },
+  async checkPoint(ch, massG, geometry) {
+    need(actuator !== "armed", "disarm before checking a point", "rejected");
+    const c = channels.find((x) => x.id === ch)!;
+    const isTorque = c.sensor_type === 2;
+    const g = geometry ?? (isTorque ? settings.calibration.torque_arm_mm : settings.calibration.force_ratio);
+    const reference = isTorque ? (massG / 1000) * settings.gravity * (g / 1000) : (massG / 1000) * settings.gravity * g;
+    await wait(settings.calibration.capture_seconds * 300);
+    const rawMean = (ch === 1 ? 84210 : -35120) + reference * c.scale * 1.002 + noise();
+    const reading = (rawMean - c.offset) / c.scale * (c.invert ? -1 : 1);
+    const difference = reading - reference;
+    const differencePct = Math.abs(reference) > 1e-9 ? (difference / reference) * 100 : 0;
+    const tolerancePct = Math.max(settings.check_tolerance_pct, settings.channel_nonlinearity_pct[String(ch)] ?? 0);
+    const result: CheckPointResult = {
+      channel: ch, mass_g: massG, geometry: g, reference, reading, difference, difference_pct: differencePct,
+      noise: 38 / Math.abs(c.scale), tolerance_pct: tolerancePct,
+      pass: Math.abs(difference) <= Math.abs(reference) * (tolerancePct / 100), cal_time: c.cal_time, time: new Date().toISOString(),
+    };
+    lastChecks = { ...lastChecks, [String(ch)]: result };
+    return result;
   },
   async startRecording(setup) {
     need(connected, "no device is connected", "not_connected");

@@ -134,6 +134,19 @@ function BoardSettings() {
 }
 
 /** Multi-point calibration with known masses. */
+/** The last one-point check done this session for one channel, if any. */
+function LastCheck({ channelId }: { channelId: number }) {
+  const { t } = useTranslation();
+  const result = useBench((s) => s.snapshot?.last_checks[String(channelId)]);
+  if (!result) return null;
+  return (
+    <p className={`small ${result.pass ? "ok" : "warn"}`}>
+      {t("check.open")}: {new Date(result.time).toLocaleString()} · {t("check.difference")} <strong>{result.difference_pct.toFixed(2)} %</strong>
+      {" "}(<strong>{result.pass ? t("check.pass") : t("check.fail")}</strong>)
+    </p>
+  );
+}
+
 function Calibration({ channels }: { channels: ChannelDescriptor[] }) {
   const { t } = useTranslation();
   const settings = useBench((s) => s.settings)!;
@@ -202,6 +215,7 @@ function Calibration({ channels }: { channels: ChannelDescriptor[] }) {
           <em className="warn">{t("device.nominal")}</em>
         )}
       </p>
+      <LastCheck channelId={channelId} />
       <div className="row tight">
         <NumberField id="cal-mass" label={t("device.mass")} value={mass} onChange={setMass} />
         <button id="cal-capture" className="primary" disabled={busy || mass === null} onClick={() => void capture()}>{busy ? t("device.capturing") : t("device.capture")}</button>

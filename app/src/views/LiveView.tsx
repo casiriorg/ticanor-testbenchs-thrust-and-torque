@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ArmDialog } from "../components/ArmDialog";
+import { CheckPointDialog } from "../components/CheckPointDialog";
 import { Dialog } from "../components/Dialog";
 import { Section, SelectField } from "../components/Fields";
 import type { Line } from "../components/LineChart";
@@ -33,6 +34,7 @@ function Readout({ channel }: { channel: ChannelDescriptor }) {
   const armed = useBench((s) => s.snapshot?.actuator === "armed");
   const run = useBench((s) => s.run);
   const [taring, setTaring] = useState(false);
+  const [checking, setChecking] = useState(false);
   const display = channelDisplay(channel.sensor_type, settings.units);
   const value = liveBuffer.recent(channel.id);
   const isLoadCell = channel.sensor_type <= 3;
@@ -61,8 +63,12 @@ function Readout({ channel }: { channel: ChannelDescriptor }) {
         </p>
       )}
       {isLoadCell && (
-        <button disabled={armed || taring} onClick={() => void tare()}>{taring ? t("live.taring") : t("live.tare")}</button>
+        <div className="row tight">
+          <button disabled={armed || taring} onClick={() => void tare()}>{taring ? t("live.taring") : t("live.tare")}</button>
+          <button disabled={armed} onClick={() => setChecking(true)}>{t("check.open")}</button>
+        </div>
       )}
+      {checking && <CheckPointDialog channel={channel} onClose={() => setChecking(false)} />}
     </div>
   );
 }

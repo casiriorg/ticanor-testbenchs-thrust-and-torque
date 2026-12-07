@@ -111,6 +111,8 @@ export interface BenchSnapshot {
   recording: RecordingStatus | null;
   profile: ProfileStatus | null;
   tare_age_s: number | null;
+  /** Last one-point check per channel id (as a string), this session. */
+  last_checks: Record<string, CheckPointResult>;
   alarms: Alarm[];
 }
 
@@ -243,6 +245,10 @@ export interface AppSettings {
   channel_names: Record<string, string>;
   /** Load cell profile id applied to each channel (channel id as a string). */
   channel_load_cell: Record<string, string>;
+  /** Non-linearity (% of span) from each channel's last base calibration. */
+  channel_nonlinearity_pct: Record<string, number>;
+  /** One-point check tolerance, % of the applied reference value. */
+  check_tolerance_pct: number;
 }
 
 export interface LoadCellProfile {
@@ -284,6 +290,22 @@ export interface CalPoint {
   raw_mean: number;
   raw_std: number;
   samples: number;
+}
+
+export interface CheckPointResult {
+  channel: number;
+  mass_g: number;
+  /** Force ratio (thrust) or lever arm in mm (torque), whichever applies. */
+  geometry: number;
+  reference: number;
+  reading: number;
+  difference: number;
+  difference_pct: number;
+  noise: number;
+  tolerance_pct: number;
+  pass: boolean;
+  cal_time: number;
+  time: string;
 }
 
 export interface CalFit {

@@ -73,6 +73,7 @@ export const tauriBackend: Backend = {
   captureCalibrationPoint: (channel, kind, massG) => invoke("capture_calibration_point", { channel, kind, massG }),
   fitCalibration: (points) => invoke("fit_calibration", { points }),
   applyCalibration: (channel, points) => invoke("apply_calibration", { channel, points }),
+  checkPoint: (channel, massG, geometry) => invoke("check_point", { channel, massG, geometry }),
 
   startRecording: (setup) => invoke("start_recording", { setup }),
   stopRecording: () => invoke("stop_recording"),

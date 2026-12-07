@@ -180,3 +180,22 @@ fn profile_recording_and_curve_analysis() {
     assert!(*f.sink.samples.lock().unwrap() > 500);
     f.bench.shutdown();
 }
+
+#[test]
+fn check_point_logs_when_idle_and_is_refused_while_armed() {
+    let f = start();
+    let result = f.bench.check_point(1, 2000.0, Some(1.0)).unwrap();
+    assert_eq!(result.channel, 1);
+    assert!(f.bench.snapshot().last_checks.contains_key(&1));
+
+    let log = f.bench.data_dir().join("logs").join("checks.csv");
+    let contents = std::fs::read_to_string(&log).unwrap_or_default();
+    assert!(contents.contains("channel"), "header missing: {contents:?}");
+    assert!(contents.lines().count() >= 2, "no data row: {contents:?}");
+
+    f.bench.select_driver(DriverKind::NanoPwm).unwrap();
+    f.bench.arm(true).unwrap();
+    wait_for(&f.bench, |s| s.actuator == Some(ActuatorState::Armed));
+    assert!(matches!(f.bench.check_point(1, 2000.0, Some(1.0)), Err(Error::Safety(_))));
+    f.bench.shutdown();
+}

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use tauri::State;
-use tb_core::calibration::{self, CalFit, CalPoint, ReferenceKind};
+use tb_core::calibration::{self, CalFit, CalPoint, CheckPointResult, ReferenceKind};
 use tb_core::protocol::ids::global_field;
 use tb_core::services::bench::RawCapture;
 use tb_core::Error;
@@ -89,6 +89,11 @@ pub fn apply_load_cell_profile(state: State<'_, AppState>, channel: u8, profile_
 #[tauri::command(async)]
 pub fn capture_calibration_point(state: State<'_, AppState>, channel: u8, kind: ReferenceKind, mass_g: f64) -> CommandResult<CalPoint> {
     state.bench.capture_calibration_point(channel, kind, mass_g)
+}
+
+#[tauri::command(async)]
+pub fn check_point(state: State<'_, AppState>, channel: u8, mass_g: f64, geometry: Option<f64>) -> CommandResult<CheckPointResult> {
+    state.bench.check_point(channel, mass_g, geometry)
 }
 
 #[tauri::command(async)]

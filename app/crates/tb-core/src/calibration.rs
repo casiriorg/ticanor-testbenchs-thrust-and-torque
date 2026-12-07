@@ -187,6 +187,27 @@ mod tests {
     }
 
     #[test]
+    fn check_point_passes_a_perfect_reading_and_reports_the_right_difference() {
+        // Thrust: 2 kg at gravity 9.78, ratio 1 -> reference 19.56 N. Scale
+        // 1000 counts/N, offset 0, not inverted: a perfect reading is raw
+        // 19560, which must pass with a near-zero difference.
+        let perfect = check_point(1, ReferenceKind::Thrust, 2000.0, 1.0, 9.78, 0, 1000.0, false, 123, 19_560.0, 5.0, 0.5);
+        assert!(perfect.pass, "{perfect:?}");
+        assert!(perfect.difference.abs() < 1e-9, "{perfect:?}");
+        assert_eq!(perfect.cal_time, 123);
+
+        // 2 % high: fails a 0.5 % tolerance.
+        let high = check_point(1, ReferenceKind::Thrust, 2000.0, 1.0, 9.78, 0, 1000.0, false, 123, 19_560.0 * 1.02, 5.0, 0.5);
+        assert!(!high.pass, "{high:?}");
+        assert!((high.difference_pct - 2.0).abs() < 1e-6, "{high:?}");
+
+        // The same 2 % error passes once the tolerance (here standing in for
+        // the channel's own non-linearity) is widened past it.
+        let widened = check_point(1, ReferenceKind::Thrust, 2000.0, 1.0, 9.78, 0, 1000.0, false, 123, 19_560.0 * 1.02, 5.0, 3.0);
+        assert!(widened.pass, "{widened:?}");
+    }
+
+    #[test]
     fn recovers_offset_and_scale_exactly() {
         let points: Vec<_> = [0.0, 5.0, 10.0, 20.0].iter().map(|&x| point(x, 84_000.0 + 21_900.0 * x)).collect();
         let fit = fit(&points).unwrap();
