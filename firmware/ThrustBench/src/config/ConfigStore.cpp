@@ -13,8 +13,9 @@ namespace {
 constexpr uint16_t kMagic = 0x5442;  // "TB"
 // Bump when DeviceConfig changes layout; older images are then discarded.
 // 2: v1.3 adds the voltage/current calibration channels and the electrical
-// protection, buzzer and stop-sense globals.
-constexpr uint8_t kLayoutVersion = 2;
+// protection, buzzer and stop-sense globals. 3: adds the RPM and
+// accelerometer globals.
+constexpr uint8_t kLayoutVersion = 3;
 constexpr int kEepromBase = 0;
 
 struct Header {
@@ -87,6 +88,11 @@ void ConfigStore::loadDefaults() {
   g.estopSenseActive = defaults::kEStopSenseActive;
   g.pmI2cAddr = defaults::kPmI2cAddr;
   g.pmShuntMicroOhm = defaults::kPmShuntMicroOhm;
+  g.rpmPulsesPerRev = defaults::kRpmPulsesPerRev;
+  g.rpmMinPeriodUs = defaults::kRpmMinPeriodUs;
+  g.irDiagnosticEnabled = defaults::kIrDiagnosticEnabled;
+  g.accel1Enabled = defaults::kAccel1Enabled;
+  g.accel2Enabled = defaults::kAccel2Enabled;
   dirty_ = true;
 }
 

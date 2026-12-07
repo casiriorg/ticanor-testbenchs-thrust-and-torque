@@ -109,6 +109,11 @@ Scope is a channel id (1 thrust, 2 torque) or 0xFF for board-level settings.
 | EStopSenseActive | 16 | 0 or 1 | 0 |
 | PmI2cAddr | 17 | 0 (auto scan) or 0x40..0x4F | 0 |
 | PmShuntMicroOhm | 18 | 1..100000 | 500 |
+| RpmPulsesPerRev | 19 | 1..20 | 1 |
+| RpmMinPeriodUs | 20 | 100..200000 | 3000 |
+| IrDiagnosticEnabled | 21 | 0 or 1 | 0 |
+| Accel1Enabled | 22 | 0 or 1 | 1 |
+| Accel2Enabled | 23 | 0 or 1 | 0 |
 
 Global fields cannot be written while armed.
 

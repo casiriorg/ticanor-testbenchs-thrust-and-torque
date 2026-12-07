@@ -136,9 +136,35 @@ constexpr uint8_t kSimPmAddr = 0x44;
 
 bool simPmPresent() { return getenv("TB_SIM_NO_PM") == nullptr; }
 
-bool simI2cProbe(uint8_t addr) { return simPmPresent() && addr == kSimPmAddr; }
+bool simI2cProbe(uint8_t addr) {
+  return addr == 0x68 || addr == 0x69 || (simPmPresent() && addr == kSimPmAddr);
+}
+
+// Simulated MPU6050s at the reference build's two addresses: gravity on Z
+// plus a touch of throttle-linked vibration, enough to give the spectrum
+// analysis something non-trivial to find.
+bool simMpuRead(uint8_t addr, uint8_t reg, uint8_t* out, uint8_t len) {
+  if ((addr != 0x68 && addr != 0x69) || reg != 0x3B || len != 6) {
+    return false;
+  }
+  g_motor.advance(nowUs64());
+  const double vib = 400.0 * g_motor.level * std::sin(2.0 * kPi * 83.0 * nowUs64() * 1e-6);
+  const int16_t x = static_cast<int16_t>(vib);
+  const int16_t y = static_cast<int16_t>(-vib * 0.5);
+  const int16_t z = static_cast<int16_t>(4096.0 + vib * 0.3);  // 1 g at rest, +-8 g range
+  out[0] = static_cast<uint8_t>((x >> 8) & 0xFF);
+  out[1] = static_cast<uint8_t>(x & 0xFF);
+  out[2] = static_cast<uint8_t>((y >> 8) & 0xFF);
+  out[3] = static_cast<uint8_t>(y & 0xFF);
+  out[4] = static_cast<uint8_t>((z >> 8) & 0xFF);
+  out[5] = static_cast<uint8_t>(z & 0xFF);
+  return true;
+}
 
 bool simI2cRead(uint8_t addr, uint8_t reg, uint8_t* out, uint8_t len) {
+  if (addr == 0x68 || addr == 0x69) {
+    return simMpuRead(addr, reg, out, len);
+  }
   if (!simPmPresent() || addr != kSimPmAddr) {
     return false;
   }
@@ -172,6 +198,9 @@ bool simI2cRead(uint8_t addr, uint8_t reg, uint8_t* out, uint8_t len) {
 }
 
 bool simI2cWrite(uint8_t addr, uint8_t /*reg*/, const uint8_t* /*value*/, uint8_t /*len*/) {
+  if (addr == 0x68 || addr == 0x69) {
+    return true;
+  }
   return simPmPresent() && addr == kSimPmAddr;
 }
 
@@ -201,7 +230,61 @@ uint8_t TwoWire::requestFrom(uint8_t address, uint8_t len, bool /*stopBit*/) {
 
 TwoWire Wire;
 
-uint32_t micros() { return static_cast<uint32_t>(nowUs64()); }
+uint8_t g_hostSreg = 0;
+
+namespace {
+// Simulated infrared RPM pickup: one pulse per revolution, RPM tracking the
+// motor model's level (0 to ~8000 RPM), fired inline from micros() since
+// there is no real interrupt hardware on the host.
+InterruptCallback g_rpmCallback = nullptr;
+uint64_t g_lastPulseUs = 0;
+
+void pollSimulatedRpmPulse(uint64_t nowUs) {
+  if (g_rpmCallback == nullptr) {
+    return;
+  }
+  g_motor.advance(nowUs);
+  const double rpm = 8000.0 * g_motor.level;
+  if (rpm < 1.0) {
+    g_lastPulseUs = nowUs;  // stopped: the next pulse (if any) starts fresh
+    return;
+  }
+  if (g_lastPulseUs == 0) {
+    g_lastPulseUs = nowUs;
+    return;
+  }
+  // The period is recomputed from the current RPM on every call, so a
+  // pulse scheduled while spinning up is not stuck using a stale, much
+  // longer period from when RPM last crossed the 1.0 threshold.
+  const uint64_t period = static_cast<uint64_t>(60e6 / rpm);
+  if (nowUs - g_lastPulseUs >= period) {
+    // Advance the schedule before calling back: the callback calls micros()
+    // itself, which must not re-trigger this same pulse re-entrantly.
+    g_lastPulseUs = nowUs;
+    g_rpmCallback();
+  }
+}
+}  // namespace
+
+int digitalPinToInterrupt(uint8_t pin) { return pin; }
+
+void attachInterrupt(uint8_t interrupt, InterruptCallback callback, int /*mode*/) {
+  if (interrupt == tb::pins::kRpmSensor) {
+    g_rpmCallback = callback;
+  }
+}
+
+void detachInterrupt(uint8_t interrupt) {
+  if (interrupt == tb::pins::kRpmSensor) {
+    g_rpmCallback = nullptr;
+  }
+}
+
+uint32_t micros() {
+  const uint64_t now = nowUs64();
+  pollSimulatedRpmPulse(now);
+  return static_cast<uint32_t>(now);
+}
 uint32_t millis() { return static_cast<uint32_t>(nowUs64() / 1000); }
 
 void pinMode(uint8_t, uint8_t) {}

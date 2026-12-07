@@ -26,7 +26,7 @@ pub fn set_channel_param(state: State<'_, AppState>, channel: u8, field: u8, kin
     state.bench.set_channel_param(channel, field, bytes)
 }
 
-const GLOBAL_FIELDS: [(&str, u8); 10] = [
+const GLOBAL_FIELDS: [(&str, u8); 23] = [
     ("pwm_min_us", global_field::PWM_MIN_US),
     ("pwm_max_us", global_field::PWM_MAX_US),
     ("pwm_freq_hz", global_field::PWM_FREQ_HZ),
@@ -37,6 +37,19 @@ const GLOBAL_FIELDS: [(&str, u8); 10] = [
     ("rate_sps", global_field::RATE_SPS),
     ("disarmed_output", global_field::DISARMED_OUTPUT),
     ("device_uid", global_field::DEVICE_UID),
+    ("current_max_ma", global_field::CURRENT_MAX_MA),
+    ("current_trip_ms", global_field::CURRENT_TRIP_MS),
+    ("voltage_min_mv", global_field::VOLTAGE_MIN_MV),
+    ("buzzer_pin", global_field::BUZZER_PIN),
+    ("estop_sense_pin", global_field::ESTOP_SENSE_PIN),
+    ("estop_sense_active", global_field::ESTOP_SENSE_ACTIVE),
+    ("pm_i2c_addr", global_field::PM_I2C_ADDR),
+    ("pm_shunt_micro_ohm", global_field::PM_SHUNT_MICRO_OHM),
+    ("rpm_pulses_per_rev", global_field::RPM_PULSES_PER_REV),
+    ("rpm_min_period_us", global_field::RPM_MIN_PERIOD_US),
+    ("ir_diagnostic_enabled", global_field::IR_DIAGNOSTIC_ENABLED),
+    ("accel1_enabled", global_field::ACCEL1_ENABLED),
+    ("accel2_enabled", global_field::ACCEL2_ENABLED),
 ];
 
 /// Reads every board-level setting, keyed by name.

@@ -86,6 +86,13 @@ constexpr uint8_t kEStopSensePin = 255;    // not wired; next board revision
 constexpr uint8_t kEStopSenseActive = 0;
 constexpr uint8_t kPmI2cAddr = 0;          // 0 = scan 0x40..0x4F
 
+// ---- RPM and accelerometers ------------------------------------------------
+constexpr uint8_t kRpmPulsesPerRev = 1;      // one reflective mark, the common case
+constexpr uint32_t kRpmMinPeriodUs = 3000;   // debounce; ~20000 RPM at 1 mark/rev
+constexpr uint8_t kIrDiagnosticEnabled = 0;  // off by default; not recorded
+constexpr uint8_t kAccel1Enabled = 1;        // motor unit (J5), present in the reference build
+constexpr uint8_t kAccel2Enabled = 0;        // frame unit (J6), optional
+
 // ---- Reporting ------------------------------------------------------------
 constexpr uint16_t kStatusPeriodMs = 100;
 constexpr uint16_t kThrottleSamplePeriodMs = 20;

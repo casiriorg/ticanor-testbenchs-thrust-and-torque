@@ -11,7 +11,9 @@
 #include "../hal/PwmOutput.h"
 #include "../protocol/FrameCodec.h"
 #include "../sensors/LoadCellSensor.h"
+#include "../sensors/Mpu6050Sensor.h"
 #include "../sensors/PowerMonitorSensor.h"
+#include "../sensors/RpmSensor.h"
 #include "CommandHandler.h"
 
 namespace tb {
@@ -38,10 +40,22 @@ PowerMonitorChannel g_voltage(channel::kVoltage, false, g_powerMonitor, g_config
 PowerMonitorChannel g_current(channel::kCurrent, true, g_powerMonitor, g_config.data().channels[kCalCurrent]);
 ThrottleChannel g_throttleChannel(g_throttle, 0);
 ThrottleChannel g_throttle2Channel(g_throttle, 1);
+RpmSensor g_rpm(g_config.data().global);
+IrLevelChannel g_irLevel(g_config.data().global);
+
+Mpu6050Unit g_accel1(0x68, &g_config.data().global.accel1Enabled);
+Mpu6050Unit g_accel2(0x69, &g_config.data().global.accel2Enabled);
+Mpu6050AxisChannel g_accel1X(channel::kAccel1X, Mpu6050AxisChannel::Axis::kX, g_accel1);
+Mpu6050AxisChannel g_accel1Y(channel::kAccel1Y, Mpu6050AxisChannel::Axis::kY, g_accel1);
+Mpu6050AxisChannel g_accel1Z(channel::kAccel1Z, Mpu6050AxisChannel::Axis::kZ, g_accel1);
+Mpu6050AxisChannel g_accel2X(channel::kAccel2X, Mpu6050AxisChannel::Axis::kX, g_accel2);
+Mpu6050AxisChannel g_accel2Y(channel::kAccel2Y, Mpu6050AxisChannel::Axis::kY, g_accel2);
+Mpu6050AxisChannel g_accel2Z(channel::kAccel2Z, Mpu6050AxisChannel::Axis::kZ, g_accel2);
 
 // Register new sensors here. Order defines the descriptor index only.
-Sensor* const g_sensors[] = {&g_thrust,      &g_torque,          &g_voltage,
-                             &g_current,      &g_throttleChannel, &g_throttle2Channel};
+Sensor* const g_sensors[] = {&g_thrust,   &g_torque,   &g_voltage,  &g_current,  &g_rpm,      &g_irLevel,
+                             &g_accel1X,  &g_accel1Y,  &g_accel1Z,  &g_accel2X,  &g_accel2Y,  &g_accel2Z,
+                             &g_throttleChannel, &g_throttle2Channel};
 constexpr uint8_t kSensorCount = sizeof(g_sensors) / sizeof(g_sensors[0]);
 
 proto::FrameWriter g_writer(Serial);
@@ -217,6 +231,8 @@ void DeviceApp::setup() {
     g_sensors[i]->begin();
   }
   g_powerMonitor.begin();
+  g_accel1.begin();
+  g_accel2.begin();
   // Starts disarmed, at the minimum pulse (or no signal, per configuration).
   g_throttle.begin(millis());
   applyConfig();
@@ -238,8 +254,11 @@ void DeviceApp::loop() {
   // 2. Actuator: watchdog and rise-rate limiter.
   g_throttle.update(nowMs);
 
-  // 3. Power module, stop-loop sense and the trips that depend on them.
+  // 3. Power module, accelerometers, stop-loop sense and the trips that
+  // depend on the power module.
   g_powerMonitor.poll(nowMs);
+  g_accel1.poll();
+  g_accel2.poll();
   pollEstopSense(nowMs);
   if (g_estopLoopOpenDebounced && g_throttle.state() != proto::ActuatorState::EStop) {
     g_throttle.estop(proto::EstopCause::StopLoop);

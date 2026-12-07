@@ -19,6 +19,19 @@ const GLOBAL_FIELDS: { name: string; percent?: boolean; choices?: { value: numbe
   { name: "disarmed_output", choices: [{ value: 0, key: "minPulse" }, { value: 1, key: "noSignal" }] },
   { name: "rate_pin", info: "device.ratePinInfo" },
   { name: "rate_sps", rateOptions: true, info: "device.rateSpsInfo" },
+  { name: "current_max_ma", info: "device.currentMaxInfo" },
+  { name: "current_trip_ms" },
+  { name: "voltage_min_mv", info: "device.voltageMinInfo" },
+  { name: "buzzer_pin", info: "device.pin255Info" },
+  { name: "estop_sense_pin", info: "device.pin255Info" },
+  { name: "estop_sense_active", choices: [{ value: 0, key: "levelLow" }, { value: 1, key: "levelHigh" }] },
+  { name: "pm_i2c_addr", info: "device.pmAddrInfo" },
+  { name: "pm_shunt_micro_ohm" },
+  { name: "rpm_pulses_per_rev" },
+  { name: "rpm_min_period_us" },
+  { name: "ir_diagnostic_enabled", choices: [{ value: 0, key: "off" }, { value: 1, key: "on" }] },
+  { name: "accel1_enabled", choices: [{ value: 0, key: "off" }, { value: 1, key: "on" }] },
+  { name: "accel2_enabled", choices: [{ value: 0, key: "off" }, { value: 1, key: "on" }] },
 ];
 
 function ChannelRow({ channel }: { channel: ChannelDescriptor }) {

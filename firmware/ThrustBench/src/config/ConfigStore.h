@@ -48,6 +48,11 @@ struct GlobalConfig {
   uint8_t estopSenseActive;
   uint8_t pmI2cAddr;
   uint32_t pmShuntMicroOhm;
+  uint8_t rpmPulsesPerRev;
+  uint32_t rpmMinPeriodUs;
+  uint8_t irDiagnosticEnabled;
+  uint8_t accel1Enabled;
+  uint8_t accel2Enabled;
 };
 
 struct DeviceConfig {

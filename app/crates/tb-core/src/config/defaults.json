@@ -21,6 +21,7 @@
     { "code": 32, "key": "voltage", "label": "Voltage", "unit": "V" },
     { "code": 33, "key": "current", "label": "Current", "unit": "A" },
     { "code": 48, "key": "rpm", "label": "Speed", "unit": "rpm" },
+    { "code": 49, "key": "ir_level", "label": "IR level", "unit": "" },
     { "code": 64, "key": "throttle", "label": "Throttle", "unit": "" }
   ],
 

@@ -120,4 +120,9 @@ pub mod global_field {
     pub const ESTOP_SENSE_ACTIVE: u8 = 16;
     pub const PM_I2C_ADDR: u8 = 17;
     pub const PM_SHUNT_MICRO_OHM: u8 = 18;
+    pub const RPM_PULSES_PER_REV: u8 = 19;
+    pub const RPM_MIN_PERIOD_US: u8 = 20;
+    pub const IR_DIAGNOSTIC_ENABLED: u8 = 21;
+    pub const ACCEL1_ENABLED: u8 = 22;
+    pub const ACCEL2_ENABLED: u8 = 23;
 }

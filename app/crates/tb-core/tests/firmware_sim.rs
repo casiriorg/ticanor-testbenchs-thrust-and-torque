@@ -104,6 +104,21 @@ fn wait_status(events: &Receiver<SessionEvent>, want: impl Fn(&DeviceStatus) -> 
     panic!("status condition not reached");
 }
 
+/// Mean engineering value on `channel` over the next `seconds`; `None` if nothing arrived.
+fn mean_channel(events: &Receiver<SessionEvent>, channel: u8, seconds: f64) -> Option<f64> {
+    let end = Instant::now() + Duration::from_secs_f64(seconds);
+    let (mut sum, mut n) = (0.0, 0usize);
+    while Instant::now() < end {
+        if let Ok(SessionEvent::Samples(batch)) = events.recv_timeout(Duration::from_millis(100)) {
+            for s in batch.iter().filter(|s| s.channel == channel) {
+                sum += s.value;
+                n += 1;
+            }
+        }
+    }
+    (n > 0).then_some(sum / n as f64)
+}
+
 /// Mean thrust (channel 1) over the next `seconds`.
 fn mean_thrust(events: &Receiver<SessionEvent>, seconds: f64) -> f64 {
     let end = Instant::now() + Duration::from_secs_f64(seconds);
@@ -158,14 +173,20 @@ fn real_firmware_handshake_stream_and_actuator_safety() {
 
     let channels = session.channels();
     let names: Vec<&str> = channels.iter().map(|c| c.name.as_str()).collect();
-    assert_eq!(names, ["thrust", "torque", "V-226", "I-226", "throttle", "thrott2"]);
+    assert_eq!(
+        names,
+        ["thrust", "torque", "V-226", "I-226", "rpm", "ir_level", "acc1_x", "acc1_y", "acc1_z", "acc2_x", "acc2_y", "acc2_z", "throttle", "thrott2"]
+    );
+    // Accelerometer 1 (J5) is enabled by default and should answer; unit 2 (J6) is not.
+    assert!(channels.iter().find(|c| c.name == "acc1_z").unwrap().enabled);
+    assert!(!channels.iter().find(|c| c.name == "acc2_z").unwrap().enabled);
     assert_eq!(channels[0].rate_hz, 80);
     assert!((channels[0].scale - 21_898.2).abs() < 1.0, "nominal scale {}", channels[0].scale);
     assert!(!channels[0].calibrated);
 
     // Tare the way the application does: write the raw mean as the offset.
     session.set_param(1, channel_field::OFFSET, 84_210i32.to_le_bytes()).unwrap();
-    session.refresh_channels(3).unwrap();
+    session.refresh_channels(channels.len() as u8).unwrap();
     // Discard samples converted before the new offset was in place.
     std::thread::sleep(Duration::from_millis(100));
     while events.try_recv().is_ok() {}
@@ -179,6 +200,21 @@ fn real_firmware_handshake_stream_and_actuator_safety() {
     wait_status(&events, |s| s.actuator == ActuatorState::Armed && (s.throttle - 0.5).abs() < 0.01);
     let running = mean_thrust(&events, 0.6);
     assert!((running - 7.5).abs() < 0.6, "thrust at 50 %: {running} N (model: 30 N x 0.5^2)");
+
+    // RPM channel: the simulated pickup fires at 8000 RPM x motor level (0.5 here).
+    // Drop whatever is buffered from the ramp-up first, including the bogus
+    // first-ever period (measured from power-on, not from the previous pulse).
+    while events.try_recv().is_ok() {}
+    let rpm = mean_channel(&events, 5, 0.5).expect("no RPM samples");
+    // A generous margin: this simulates the interrupt by polling from micros(),
+    // so its timing is at the mercy of OS scheduling jitter on the test
+    // machine, unlike a real pulse. The real 1 % accuracy requirement is
+    // checked on the physical bench (docs/pending/hardware-validation.md).
+    assert!((rpm - 4000.0).abs() < 500.0, "RPM at 50 % throttle: {rpm} (model: 8000 x 0.5)");
+
+    // Accelerometer 1, Z axis: about 1 g at rest (the simulated vibration averages out).
+    let az = mean_channel(&events, 9, 0.5).expect("no accelerometer samples");
+    assert!((az - 9.80665).abs() < 1.0, "accel Z: {az} m/s^2 (model: ~1 g)");
 
     // Above the firmware ceiling (60 % by default) the command is clamped.
     session.set_throttle(0, 1.0).unwrap();

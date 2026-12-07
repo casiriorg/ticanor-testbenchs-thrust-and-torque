@@ -119,6 +119,11 @@ bool CommandHandler::readParam(uint8_t scope, uint8_t field, uint32_t& raw) {
       case GlobalField::EStopSenseActive: raw = g.estopSenseActive; return true;
       case GlobalField::PmI2cAddr: raw = g.pmI2cAddr; return true;
       case GlobalField::PmShuntMicroOhm: raw = g.pmShuntMicroOhm; return true;
+      case GlobalField::RpmPulsesPerRev: raw = g.rpmPulsesPerRev; return true;
+      case GlobalField::RpmMinPeriodUs: raw = g.rpmMinPeriodUs; return true;
+      case GlobalField::IrDiagnosticEnabled: raw = g.irDiagnosticEnabled; return true;
+      case GlobalField::Accel1Enabled: raw = g.accel1Enabled; return true;
+      case GlobalField::Accel2Enabled: raw = g.accel2Enabled; return true;
     }
     return false;
   }
@@ -259,6 +264,26 @@ Err CommandHandler::writeGlobalParam(uint8_t field, uint32_t v) {
     case GlobalField::PmShuntMicroOhm:
       if (v < 1 || v > 100000UL) return Err::BadValue;
       g.pmShuntMicroOhm = v;
+      break;
+    case GlobalField::RpmPulsesPerRev:
+      if (v < 1 || v > 20) return Err::BadValue;
+      g.rpmPulsesPerRev = static_cast<uint8_t>(v);
+      break;
+    case GlobalField::RpmMinPeriodUs:
+      if (v < 100 || v > 200000UL) return Err::BadValue;
+      g.rpmMinPeriodUs = v;
+      break;
+    case GlobalField::IrDiagnosticEnabled:
+      if (v > 1) return Err::BadValue;
+      g.irDiagnosticEnabled = static_cast<uint8_t>(v);
+      break;
+    case GlobalField::Accel1Enabled:
+      if (v > 1) return Err::BadValue;
+      g.accel1Enabled = static_cast<uint8_t>(v);
+      break;
+    case GlobalField::Accel2Enabled:
+      if (v > 1) return Err::BadValue;
+      g.accel2Enabled = static_cast<uint8_t>(v);
       break;
     default:
       return Err::BadValue;

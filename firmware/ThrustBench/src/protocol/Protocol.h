@@ -129,6 +129,11 @@ enum class GlobalField : uint8_t {
   EStopSenseActive = 16,   // u32: 0 or 1, level that means "loop open"
   PmI2cAddr = 17,          // u32: 0 (auto scan) or 0x40..0x4F
   PmShuntMicroOhm = 18,    // u32: PM03D shunt resistance, in micro-ohms
+  RpmPulsesPerRev = 19,    // u32: reflective marks per revolution, 1..20
+  RpmMinPeriodUs = 20,     // u32: shortest valid pulse period (debounce)
+  IrDiagnosticEnabled = 21,  // u32: 0 or 1, streams the raw A3 level
+  Accel1Enabled = 22,      // u32: 0 or 1, MPU6050 on J5 (0x68)
+  Accel2Enabled = 23,      // u32: 0 or 1, MPU6050 on J6 (0x69)
 };
 
 // Latched emergency stop cause, reported in Status.
