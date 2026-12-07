@@ -446,6 +446,11 @@ impl SessionHandle {
         self.expect_ack(Command::SetThrottle { throttle: units, index }, 0)
     }
 
+    /// Sounds the buzzer `count` times; a no-op on a board with no buzzer pin configured.
+    pub fn beep(&self, count: u8, on_ms: u16, off_ms: u16) -> Result<()> {
+        self.expect_ack(Command::Beep { count, on_ms, off_ms }, 0)
+    }
+
     /// Emergency stop: bypasses the queue and is repeated in case a frame is
     /// lost. Never blocks and never fails; if the link is already down the
     /// device watchdog has stopped the motor on its own.

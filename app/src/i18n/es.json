@@ -105,6 +105,47 @@
     "pass": "Aprueba",
     "fail": "Falla"
   },
+  "profile": {
+    "title": "Perfil de prueba",
+    "editTitle": "Configurar perfil de prueba",
+    "edit": "Editar…",
+    "newName": "Nuevo perfil",
+    "deleteSaved": "Eliminar perfil",
+    "valid": "Dentro del límite, termina en 0 %, pendiente correcta",
+    "measuring": "ventana de medición activa",
+    "name": "Nombre",
+    "softSlope": "Límite suave (%/s)",
+    "endAtZero": "Terminar en 0 %",
+    "esc2Mode": "Modo ESC2",
+    "esc2Modes": {
+      "off": "Desactivado",
+      "same": "Igual que ESC1",
+      "ratio": "Proporción",
+      "independent": "Independiente"
+    },
+    "esc2Unavailable": "El ESC2 no está disponible en este dispositivo; este perfil será rechazado al ejecutarlo.",
+    "ratioK": "Proporción (k)",
+    "addTransition": "+ Transición",
+    "addLevel": "+ Nivel",
+    "addPause": "+ Pausa",
+    "addRamp": "+ Rampa",
+    "kindLabel": "Tipo",
+    "kind": {
+      "transition": "Transición",
+      "level": "Nivel",
+      "pause": "Pausa",
+      "ramp": "Rampa"
+    },
+    "target": "Objetivo ESC1 (%)",
+    "target2": "Objetivo ESC2 (%)",
+    "duration": "Duración (s)",
+    "easing": "Suavizado (%)",
+    "measure": "Medir",
+    "discard": "Descarte (s)",
+    "moveUp": "Subir",
+    "moveDown": "Bajar",
+    "removeSegment": "Quitar segmento"
+  },
   "live": {
     "tare": "Tarar",
     "taring": "Tarando…",

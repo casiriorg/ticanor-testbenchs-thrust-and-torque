@@ -5,8 +5,8 @@
 
 import type { Backend } from "./backend";
 import type {
-  ActuatorState, Alarm, AppSettings, BenchEvent, BenchSnapshot, CalPoint, CheckPointResult, ChannelDescriptor, CurvePoint, Profile,
-  RecordingData, RecordingSummary, Reference, Sample, Series, TestSetup,
+  ActuatorState, Alarm, AppSettings, BenchEvent, BenchSnapshot, CalPoint, CheckPointResult, ChannelDescriptor, CurvePoint, Esc2Config, Profile,
+  RecordingData, RecordingSummary, Reference, Sample, Segment, Series, TestSetup,
 } from "./types";
 
 const THRUST_SCALE = 21898.2;
@@ -99,22 +99,268 @@ function snapshot(): BenchSnapshot {
     ],
     actuator: connected ? actuator : null, setpoint, setpoint2,
     recording: recording ? { id: recording.id, path: `mock/${recording.id}`, elapsed_s: clock - recording.started, rows: recording.samples.length, dropped_rows: 0 } : null,
-    profile: profile ? { name: profile.profile.name, elapsed_s: clock - profile.started, total_s: profile.profile.steps.reduce((s, x) => s + x.duration_s, 0) } : null,
+    profile: profile ? (() => {
+      const elapsed = clock - profile.started;
+      const tick = evalProfile(profile.profile, elapsed);
+      return {
+        name: profile.profile.name, elapsed_s: elapsed, total_s: totalDuration(profile.profile),
+        segment_index: tick?.segmentIndex ?? 0, segment_kind: tick?.segmentKind ?? "", measuring: tick?.measuring ?? false,
+      };
+    })() : null,
     tare_age_s: tareAt === null ? null : clock - tareAt, last_checks: lastChecks, alarms,
   };
 }
 
-function profileSetpoint(p: Profile, elapsed: number): number | null {
-  let start = 0, previous = 0;
-  for (const step of p.steps) {
-    if (elapsed < start + step.duration_s) {
-      return step.kind === "hold" ? step.target : previous + ((step.target - previous) * (elapsed - start)) / step.duration_s;
+// --------------------------------------------------- profile engine (schema 2)
+// Mirrors app/crates/tb-core/src/profile.rs so the mock backend behaves like the real one.
+
+const DEFAULT_SOFT_SLOPE_PCT_S = 10;
+const DEFAULT_EASING_PCT = 60;
+const defaultEsc2 = (): Esc2Config => ({ mode: "off", k: 1 });
+
+function easingN(easingPct: number): number {
+  return 1 + (3 * easingPct) / 100;
+}
+
+function ease(u: number, n: number): number {
+  return u < 0.5 ? 0.5 * Math.pow(2 * u, n) : 1 - 0.5 * Math.pow(2 * (1 - u), n);
+}
+
+function tMinS(deltaPct: number, easingPct: number, limitPctS: number): number {
+  return limitPctS <= 0 ? Infinity : (easingN(easingPct) * Math.abs(deltaPct)) / limitPctS;
+}
+
+function roundUpHalfSecond(t: number): number {
+  return Math.ceil(t / 0.5) * 0.5;
+}
+
+function transitionPeakSlope(deltaPct: number, durationS: number, easingPct: number): number {
+  return durationS <= 0 ? Infinity : (easingN(easingPct) * Math.abs(deltaPct)) / durationS;
+}
+
+function rampPeakSlope(deltaPct: number, durationS: number): number {
+  return durationS <= 0 ? Infinity : Math.abs(deltaPct) / durationS;
+}
+
+function segEsc1Target(s: Segment): number | null {
+  return s.kind === "transition" || s.kind === "ramp" ? s.target / 100 : null;
+}
+
+function segEsc2Target(s: Segment): number | null {
+  return (s.kind === "transition" || s.kind === "ramp") && s.esc2_target != null ? s.esc2_target / 100 : null;
+}
+
+function resolveProfile(p: Profile): { bounds: number[]; v1: number[]; v2: number[] } {
+  const bounds = [0], v1 = [0], v2 = [0];
+  let t = 0;
+  for (const seg of p.segments) {
+    t += seg.duration_s;
+    bounds.push(t);
+    v1.push(segEsc1Target(seg) ?? v1[v1.length - 1]);
+    v2.push(p.esc2.mode === "independent" ? segEsc2Target(seg) ?? v2[v2.length - 1] : v2[v2.length - 1]);
+  }
+  return { bounds, v1, v2 };
+}
+
+export interface ProfileTick {
+  esc1: number;
+  esc2: number | null;
+  segmentIndex: number;
+  segmentKind: string;
+  measuring: boolean;
+}
+
+export function totalDuration(p: Profile): number {
+  return p.segments.reduce((s, seg) => s + seg.duration_s, 0);
+}
+
+export function evalProfile(p: Profile, elapsed: number): ProfileTick | null {
+  const r = resolveProfile(p);
+  for (let i = 0; i < p.segments.length; i++) {
+    const seg = p.segments[i];
+    const startT = r.bounds[i], endT = r.bounds[i + 1];
+    if (elapsed < endT) {
+      const dt = seg.duration_s;
+      const local = Math.min(Math.max(elapsed - startT, 0), dt);
+      const u = dt > 0 ? local / dt : 1;
+      const start1 = r.v1[i], end1 = r.v1[i + 1];
+      const esc1 = seg.kind === "transition" ? start1 + (end1 - start1) * ease(u, easingN(seg.easing_pct)) : seg.kind === "ramp" ? start1 + (end1 - start1) * u : start1;
+      let esc2: number | null = null;
+      if (p.esc2.mode === "same") esc2 = esc1;
+      else if (p.esc2.mode === "ratio") esc2 = Math.min(1, Math.max(0, esc1 * p.esc2.k));
+      else if (p.esc2.mode === "independent") {
+        const start2 = r.v2[i], end2 = r.v2[i + 1];
+        esc2 = seg.kind === "transition" ? start2 + (end2 - start2) * ease(u, easingN(seg.easing_pct)) : seg.kind === "ramp" ? start2 + (end2 - start2) * u : start2;
+      }
+      const measuring = seg.kind === "level" && seg.measure && local >= seg.discard_s;
+      return { esc1, esc2, segmentIndex: i, segmentKind: seg.kind, measuring };
     }
-    start += step.duration_s;
-    previous = step.target;
   }
   return null;
 }
+
+/** Mirrors `Profile::validate` in profile.rs; throws `{ code, message }` like the real backend's errors. */
+export function validateProfileMock(p: Profile, maxThrottle: number, maxRisePerS: number, esc2Available: boolean) {
+  if (p.segments.length === 0) throw { code: "invalid", message: "the profile has no segments" };
+  const ceilingPct = maxThrottle * 100;
+  const limitPctS = Math.min(p.soft_slope_pct_s, maxRisePerS * 100);
+  if (p.esc2.mode !== "off" && !esc2Available) throw { code: "safety", message: "ESC2 is not available on this device" };
+  if (p.esc2.mode === "ratio" && (p.esc2.k < 0 || p.esc2.k > 2)) throw { code: "invalid", message: "the ESC2 ratio must be between 0 and 2" };
+  let current1 = 0, current2 = 0;
+  p.segments.forEach((seg, i) => {
+    const n = i + 1;
+    const dur = seg.duration_s;
+    if (!(dur >= 0.5 - 1e-9 && dur <= 3600 + 1e-9)) throw { code: "invalid", message: `segment ${n}: duration must be between 0.5 and 3600 s` };
+    if (seg.kind === "pause") {
+      if (Math.abs(current1) > 1e-6 || Math.abs(current2) > 1e-6) throw { code: "invalid", message: `segment ${n}: a pause is only valid at 0 %` };
+      return;
+    }
+    if (seg.kind === "level") return;
+    const targetPct = seg.target;
+    if (!(targetPct >= 0 && targetPct <= 100)) throw { code: "invalid", message: `segment ${n}: ESC1 target must be between 0 and 100 %` };
+    if (targetPct > ceilingPct + 1e-9) throw { code: "safety", message: `segment ${n} asks for ${targetPct.toFixed(0)} % but the throttle limit is ${ceilingPct.toFixed(0)} %` };
+    const peak = seg.kind === "transition" ? transitionPeakSlope(targetPct - current1, dur, seg.easing_pct) : rampPeakSlope(targetPct - current1, dur);
+    if (peak > limitPctS + 1e-6) throw { code: "safety", message: `segment ${n}: peak slope ${peak.toFixed(1)} %/s exceeds the limit of ${limitPctS.toFixed(1)} %/s` };
+    switch (p.esc2.mode) {
+      case "off":
+        if (seg.esc2_target != null) throw { code: "invalid", message: `segment ${n}: esc2_target needs ESC2 enabled` };
+        break;
+      case "same":
+        if (seg.esc2_target != null) throw { code: "invalid", message: `segment ${n}: esc2_target is only used in independent mode` };
+        break;
+      case "ratio": {
+        if (seg.esc2_target != null) throw { code: "invalid", message: `segment ${n}: esc2_target is only used in independent mode` };
+        const t2 = Math.min(100, Math.max(0, Math.round(targetPct * p.esc2.k)));
+        if (t2 > ceilingPct + 1e-9) throw { code: "safety", message: `segment ${n}: ESC2 asks for ${t2.toFixed(0)} % but the throttle limit is ${ceilingPct.toFixed(0)} %` };
+        break;
+      }
+      case "independent": {
+        if (seg.esc2_target == null) throw { code: "invalid", message: `segment ${n}: independent ESC2 needs its own target` };
+        const t2 = seg.esc2_target;
+        if (t2 > ceilingPct + 1e-9) throw { code: "safety", message: `segment ${n}: ESC2 asks for ${t2.toFixed(0)} % but the throttle limit is ${ceilingPct.toFixed(0)} %` };
+        const peak2 = seg.kind === "transition" ? transitionPeakSlope(t2 - current2, dur, seg.easing_pct) : rampPeakSlope(t2 - current2, dur);
+        if (peak2 > limitPctS + 1e-6) throw { code: "safety", message: `segment ${n}: ESC2 peak slope ${peak2.toFixed(1)} %/s exceeds the limit of ${limitPctS.toFixed(1)} %/s` };
+        current2 = t2;
+        break;
+      }
+    }
+    current1 = targetPct;
+  });
+  if (p.end_at_zero && (Math.abs(current1) > 1e-6 || Math.abs(current2) > 1e-6)) throw { code: "invalid", message: "the profile must end at 0 %" };
+}
+
+function easedTransition(fromPct: number, toPct: number, easingPct: number, softLimit: number): Segment {
+  const duration_s = Math.max(0.5, roundUpHalfSecond(tMinS(toPct - fromPct, easingPct, softLimit)));
+  return { kind: "transition", target: Math.min(100, Math.max(0, Math.round(toPct))), duration_s, easing_pct: easingPct };
+}
+
+function templateStaircaseReturn(startPct: number, endPct: number, stepPct: number, easingPct: number, holdS: number, pauseS: number, discardS: number): Profile {
+  const segments: Segment[] = [];
+  let level = startPct, first = true;
+  while (level <= endPct && stepPct > 0) {
+    if (!first) segments.push({ kind: "pause", duration_s: pauseS });
+    first = false;
+    segments.push(easedTransition(0, level, easingPct, DEFAULT_SOFT_SLOPE_PCT_S));
+    segments.push({ kind: "level", duration_s: holdS, measure: true, discard_s: discardS });
+    segments.push(easedTransition(level, 0, easingPct, DEFAULT_SOFT_SLOPE_PCT_S));
+    if (level === endPct) break;
+    level += stepPct;
+  }
+  return {
+    schema: 2, name: "Staircase with return to zero",
+    description: "Holds each level, cools back to 0 % between steps. Best for thrust-versus-throttle curves without heat build-up.",
+    soft_slope_pct_s: DEFAULT_SOFT_SLOPE_PCT_S, end_at_zero: true, esc2: defaultEsc2(), segments,
+  };
+}
+
+function templateContinuousStaircase(startPct: number, endPct: number, stepPct: number, transitionS: number, holdS: number): Profile {
+  const safeDuration = (from: number, to: number) => Math.max(transitionS, roundUpHalfSecond(tMinS(to - from, DEFAULT_EASING_PCT, DEFAULT_SOFT_SLOPE_PCT_S)));
+  const segments: Segment[] = [];
+  let previous = 0, level = startPct;
+  for (;;) {
+    segments.push({ kind: "transition", target: level, duration_s: safeDuration(previous, level), easing_pct: DEFAULT_EASING_PCT });
+    segments.push({ kind: "level", duration_s: holdS, measure: true, discard_s: 2 });
+    previous = level;
+    if (level >= endPct || stepPct === 0) break;
+    level = Math.min(endPct, level + stepPct);
+  }
+  segments.push({ kind: "transition", target: 0, duration_s: safeDuration(previous, 0), easing_pct: DEFAULT_EASING_PCT });
+  return {
+    schema: 2, name: "Continuous staircase",
+    description: "One level after another with no cool-down between steps. Faster than the staircase with return to zero, but heats up more.",
+    soft_slope_pct_s: DEFAULT_SOFT_SLOPE_PCT_S, end_at_zero: true, esc2: defaultEsc2(), segments,
+  };
+}
+
+function templateWarmUp(topPct: number, steps: number, holdS: number, pauseS: number): Profile {
+  const segments: Segment[] = [];
+  steps = Math.max(1, steps);
+  for (let i = 1; i <= steps; i++) {
+    if (i > 1) segments.push({ kind: "pause", duration_s: pauseS });
+    const lvl = Math.round((topPct * i) / steps);
+    segments.push(easedTransition(0, lvl, DEFAULT_EASING_PCT, DEFAULT_SOFT_SLOPE_PCT_S));
+    segments.push({ kind: "level", duration_s: holdS, measure: false, discard_s: 2 });
+    segments.push(easedTransition(lvl, 0, DEFAULT_EASING_PCT, DEFAULT_SOFT_SLOPE_PCT_S));
+  }
+  return {
+    schema: 2, name: "Warm-up",
+    description: "Short low levels with long pauses to bring the motor and bearings up to temperature before a test.",
+    soft_slope_pct_s: DEFAULT_SOFT_SLOPE_PCT_S, end_at_zero: true, esc2: defaultEsc2(), segments,
+  };
+}
+
+function templateSlowRamp(topPct: number, upS: number, holdS: number, downS: number): Profile {
+  return {
+    schema: 2, name: "Slow ramp up and down", description: "Linear ramp to the top level and back. Shows hysteresis and resonances.",
+    soft_slope_pct_s: DEFAULT_SOFT_SLOPE_PCT_S, end_at_zero: true, esc2: defaultEsc2(),
+    segments: [{ kind: "ramp", target: topPct, duration_s: upS }, { kind: "level", duration_s: holdS, measure: true, discard_s: 2 }, { kind: "ramp", target: 0, duration_s: downS }],
+  };
+}
+
+function templateEasedStepResponse(lowPct: number, highPct: number): Profile {
+  const EASING = 30, HOLD_S = 3;
+  const dur = (from: number, to: number) => Math.max(0.5, roundUpHalfSecond(tMinS(to - from, EASING, DEFAULT_SOFT_SLOPE_PCT_S)));
+  return {
+    schema: 2, name: "Eased step response",
+    description: "Jumps between two levels with the shortest transitions the slope limit allows, to measure how fast the motor and propeller respond.",
+    soft_slope_pct_s: DEFAULT_SOFT_SLOPE_PCT_S, end_at_zero: true, esc2: defaultEsc2(),
+    segments: [
+      { kind: "transition", target: lowPct, duration_s: dur(0, lowPct), easing_pct: EASING },
+      { kind: "level", duration_s: HOLD_S, measure: true, discard_s: 1 },
+      { kind: "transition", target: highPct, duration_s: dur(lowPct, highPct), easing_pct: EASING },
+      { kind: "level", duration_s: HOLD_S, measure: true, discard_s: 1 },
+      { kind: "transition", target: lowPct, duration_s: dur(highPct, lowPct), easing_pct: EASING },
+      { kind: "level", duration_s: HOLD_S, measure: true, discard_s: 1 },
+      { kind: "transition", target: 0, duration_s: dur(lowPct, 0), easing_pct: EASING },
+    ],
+  };
+}
+
+function templateEnduranceHold(levelPct: number, durationMin: number): Profile {
+  return {
+    schema: 2, name: "Endurance hold", description: "One long level, eased in and out, to see drift and heating over time.",
+    soft_slope_pct_s: DEFAULT_SOFT_SLOPE_PCT_S, end_at_zero: true, esc2: defaultEsc2(),
+    segments: [
+      easedTransition(0, levelPct, DEFAULT_EASING_PCT, DEFAULT_SOFT_SLOPE_PCT_S),
+      { kind: "level", duration_s: Math.max(0.5, durationMin * 60), measure: true, discard_s: 2 },
+      easedTransition(levelPct, 0, DEFAULT_EASING_PCT, DEFAULT_SOFT_SLOPE_PCT_S),
+    ],
+  };
+}
+
+function profileTemplates(maxThrottle: number): Profile[] {
+  const top = Math.min(100, Math.floor(maxThrottle * 100));
+  return [
+    templateStaircaseReturn(10, top, 10, DEFAULT_EASING_PCT, 4, 5, 2),
+    templateContinuousStaircase(10, top, 10, 2, 4),
+    templateWarmUp(Math.min(top, 30), 3, 3, 8),
+    templateSlowRamp(top, 20, 2, 10),
+    templateEasedStepResponse(Math.min(top, 20), Math.min(top, 50)),
+    templateEnduranceHold(Math.min(top, 50), 2),
+  ];
+}
+
+const savedProfiles = new Map<string, Profile>();
 
 function raw(index: number): number {
   const physical = index === 0 ? 30 * level * level + 0.05 * level * Math.sin(2 * Math.PI * 17 * clock) : 0.5 * level * level;
@@ -136,8 +382,9 @@ function tick() {
     clock += dt / 4;
     if (actuator === "armed") {
       if (profile) {
-        const value = profileSetpoint(profile.profile, clock - profile.started);
-        if (value === null) { profile = null; setpoint = 0; alarm("info", "profile_done", "The throttle profile finished."); } else setpoint = value;
+        const tick = evalProfile(profile.profile, clock - profile.started);
+        if (tick === null) { profile = null; setpoint = 0; setpoint2 = 0; alarm("info", "profile_done", "The throttle profile finished."); }
+        else { setpoint = tick.esc1; setpoint2 = tick.esc2 ?? 0; }
       }
       applied = setpoint < applied ? setpoint : Math.min(setpoint, applied + settings.safety.max_rise_per_s * (dt / 4));
       applied2 = setpoint2 < applied2 ? setpoint2 : Math.min(setpoint2, applied2 + settings.safety.max_rise_per_s * (dt / 4));
@@ -318,17 +565,18 @@ export const mockBackend: Backend = {
   async clearEstop() { if (actuator === "e_stop") actuator = "disarmed"; },
   async uiAlive() {},
   async builtinProfiles() {
-    const top = Math.floor(settings.safety.max_throttle * 10) / 10;
-    const stairs: Profile["steps"] = [];
-    for (let l = 0.1; l <= top + 1e-9; l += 0.1) stairs.push({ kind: "hold", target: Math.round(l * 10) / 10, duration_s: 4 });
-    stairs.push({ kind: "hold", target: 0, duration_s: 1 });
-    return [
-      { name: "Staircase 10 % steps", description: "Holds each 10 % level for 4 s up to the throttle limit.", steps: stairs },
-      { name: "Slow ramp", description: "Ramps to the throttle limit in 20 s and back in 10 s.", steps: [{ kind: "ramp", target: top, duration_s: 20 }, { kind: "ramp", target: 0, duration_s: 10 }] },
-    ];
+    return profileTemplates(settings.safety.max_throttle);
   },
-  async runProfile(p) { need(actuator === "armed", "arm the output first"); profile = { profile: p, started: clock }; },
-  async abortProfile() { profile = null; setpoint = 0; },
+  async runProfile(p) {
+    need(actuator === "armed", "arm the output first");
+    validateProfileMock(p, settings.safety.max_throttle, settings.safety.max_rise_per_s, true);
+    profile = { profile: p, started: clock };
+  },
+  async abortProfile() { profile = null; setpoint = 0; setpoint2 = 0; },
+  async validateProfile(p) { validateProfileMock(p, settings.safety.max_throttle, settings.safety.max_rise_per_s, true); },
+  async listProfiles() { return [...savedProfiles.values()].sort((a, b) => a.name.localeCompare(b.name)); },
+  async saveProfile(p) { savedProfiles.set(p.name, p); },
+  async deleteProfile(name) { savedProfiles.delete(name); },
   async tare(ch) {
     need(actuator !== "armed", "disarm before taring");
     await wait(1000);
@@ -454,10 +702,24 @@ export const mockBackend: Backend = {
     }
     return { freq_hz: freq, amplitude, rate_hz: rate, resolution_hz: rate / n, segments: 1 };
   },
-  async computeCurve(throttle, thrust, torque) {
-    const points: CurvePoint[] = [];
-    let start = 0;
+  async computeCurve(throttle, thrust, torque, events) {
     const meanIn = (s: Series, a: number, b: number) => { const v = s.v.filter((_, i) => s.t[i] >= a && s.t[i] <= b); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : NaN; };
+    const points: CurvePoint[] = [];
+    // A throttle test profile's own measure_start/measure_end windows, when present,
+    // are already the settled part: no extra discard on top (mirrors curves.rs).
+    const starts = events.filter((e) => e.kind === "measure_start").map((e) => e.t_s);
+    const ends = events.filter((e) => e.kind === "measure_end").map((e) => e.t_s);
+    if (starts.length > 0 && starts.length === ends.length) {
+      for (let i = 0; i < starts.length; i++) {
+        const [t0, t1] = [starts[i], ends[i]];
+        const u = meanIn(throttle, t0, t1);
+        if (Number.isNaN(u)) continue;
+        const f = meanIn(thrust, t0, t1), q = torque ? meanIn(torque, t0, t1) : null;
+        points.push({ throttle: u, t0, t1, thrust_mean: f, thrust_std: 0, torque_mean: q, torque_std: 0, thrust_per_torque: q ? f / q : null, samples: 0 });
+      }
+      return points;
+    }
+    let start = 0;
     for (let i = 1; i <= throttle.v.length; i++) {
       if (i < throttle.v.length && Math.abs(throttle.v[i] - throttle.v[start]) <= 0.01) continue;
       const t0 = throttle.t[start], t1 = throttle.t[i - 1], u = throttle.v[start];

@@ -9,7 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::curves::{detect_plateaus, CurvePoint};
+use super::curves::{detect_plateaus, plateaus_from_events, CurvePoint};
 use super::stats::mean;
 use super::Series;
 use crate::calibration::decouple;
@@ -87,13 +87,17 @@ fn rows_steady(data: &RecordingData, coeffs: Option<(f64, f64)>) -> Vec<Row> {
     let mean_of = |s: Option<&Series>, t0: f64, t1: f64| {
         s.map(|s| s.window(t0, t1)).filter(|w| !w.is_empty()).map(|w| mean(&w.v))
     };
-    detect_plateaus(throttle, 0.01, 1.0)
+    // A throttle test profile's own measure_start/measure_end windows are
+    // already the settled part: no extra discard on top, unlike the
+    // detect_plateaus fallback for a recording driven by the slider.
+    let (plateaus, settle_fraction) = match plateaus_from_events(&data.meta.events, throttle) {
+        Some(plateaus) => (plateaus, 0.0),
+        None => (detect_plateaus(throttle, 0.01, 1.0), 0.4),
+    };
+    plateaus
         .iter()
         .map(|p| {
-            // Matches throttle_curve's default settle fraction: the spec's
-            // profile measurement windows (not yet produced by any recording)
-            // would replace this once throttle profiles exist.
-            let t0 = p.t0 + (p.t1 - p.t0) * 0.4;
+            let t0 = p.t0 + (p.t1 - p.t0) * settle_fraction;
             let (torque_nm, thrust_n) = decouple_pair(mean_of(torque, t0, p.t1), mean_of(thrust, t0, p.t1), coeffs);
             Row {
                 t: (t0 + p.t1) / 2.0,

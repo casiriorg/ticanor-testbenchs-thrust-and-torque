@@ -7,10 +7,11 @@ import { Dialog } from "../components/Dialog";
 import { Section, SelectField } from "../components/Fields";
 import type { Line } from "../components/LineChart";
 import { LineChart } from "../components/LineChart";
+import { ProfilePanel } from "../components/ProfilePanel";
 import { SetupForm } from "../components/SetupForm";
 import { SpectrumPanel } from "../components/SpectrumPanel";
 import { api } from "../services/backend";
-import type { AppSettings, ChannelDescriptor, Profile } from "../services/types";
+import type { AppSettings, ChannelDescriptor } from "../services/types";
 import { SENSOR } from "../services/types";
 import { useBench } from "../stores/benchStore";
 import { liveBuffer } from "../stores/liveBuffer";
@@ -121,8 +122,6 @@ function ThrottlePanel() {
   const settings = useBench((s) => s.settings)!;
   const run = useBench((s) => s.run);
   const [arming, setArming] = useState(false);
-  const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [profileName, setProfileName] = useState("");
   const [slider, setSlider] = useState(0);
   const [slider2, setSlider2] = useState(0);
   const lastSent = useRef(0);
@@ -132,12 +131,6 @@ function ThrottlePanel() {
   const max = settings.safety.max_throttle;
   const esc2Available = ((snapshot.device?.capabilities ?? 0) & 0x0004) !== 0;
 
-  useEffect(() => {
-    void api.builtinProfiles().then((list) => {
-      setProfiles(list);
-      setProfileName((current) => current || (list[0]?.name ?? ""));
-    });
-  }, [max]);
   // Whenever the output is not armed the slider goes back to zero, so arming
   // can never resume an old setpoint.
   useEffect(() => {
@@ -169,7 +162,6 @@ function ThrottlePanel() {
       void run(() => api.setThrottle2(clamped));
     }
   };
-  const selected = profiles.find((p) => p.name === profileName);
   const canDrive = armed && !snapshot.profile;
 
   return (
@@ -226,19 +218,7 @@ function ThrottlePanel() {
         </>
       )}
 
-      <div className="row profile-row">
-        <SelectField id="profile" label={t("throttle.profile")} value={profileName} options={profiles.map((p) => ({ value: p.name, label: p.name }))} onChange={(v) => setProfileName(v ?? "")} />
-        {snapshot.profile ? (
-          <button className="primary" onClick={() => void api.abortProfile()}>{t("throttle.abort")}</button>
-        ) : (
-          <button disabled={!armed || !selected} onClick={() => selected && void run(() => api.runProfile(selected))}>{t("throttle.run")}</button>
-        )}
-      </div>
-      {snapshot.profile ? (
-        <p className="small">{t("throttle.running", { name: snapshot.profile.name, elapsed: formatDuration(snapshot.profile.elapsed_s), total: formatDuration(snapshot.profile.total_s) })}</p>
-      ) : (
-        selected && <p className="muted small">{selected.description}</p>
-      )}
+      <ProfilePanel />
       {arming && <ArmDialog onClose={() => setArming(false)} />}
     </>
   );

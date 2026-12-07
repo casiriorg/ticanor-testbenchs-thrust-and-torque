@@ -3,12 +3,16 @@
 //! A recording made with a staircase profile contains plateaus of constant
 //! throttle. Averaging the settled part of every plateau gives one point of
 //! the thrust-versus-throttle (and torque-versus-throttle) curve, which is
-//! the basic tool for comparing motors and propellers.
+//! the basic tool for comparing motors and propellers. A recording made
+//! with a throttle test profile (`profile.rs`) instead carries its own
+//! `measure_start`/`measure_end` events, which are used as the averaging
+//! windows directly: see `plateaus_from_events`.
 
 use serde::Serialize;
 
 use super::stats::{mean, std_dev};
 use super::Series;
+use crate::recording::recorder::RecordingEvent;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Plateau {
@@ -37,6 +41,32 @@ pub fn detect_plateaus(throttle: &Series, tolerance: f64, min_duration: f64) -> 
         start = i;
     }
     plateaus
+}
+
+/// `measure_start`/`measure_end` pairs logged by a throttle test profile
+/// (`services::bench`), as plateaus the throttle level taken from
+/// `throttle`'s mean over the window. `None` if the recording has none (an
+/// older recording, or one driven by the slider), so the caller falls back
+/// to `detect_plateaus`.
+pub fn plateaus_from_events(events: &[RecordingEvent], throttle: &Series) -> Option<Vec<Plateau>> {
+    let starts: Vec<f64> = events.iter().filter(|e| e.kind == "measure_start").map(|e| e.t_s).collect();
+    let ends: Vec<f64> = events.iter().filter(|e| e.kind == "measure_end").map(|e| e.t_s).collect();
+    if starts.is_empty() || starts.len() != ends.len() {
+        return None;
+    }
+    Some(
+        starts
+            .into_iter()
+            .zip(ends)
+            .filter_map(|(t0, t1)| {
+                let window = throttle.window(t0, t1);
+                if window.is_empty() {
+                    return None;
+                }
+                Some(Plateau { t0, t1, throttle: mean(&window.v) })
+            })
+            .collect(),
+    )
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

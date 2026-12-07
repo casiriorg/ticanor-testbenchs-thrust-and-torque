@@ -2,9 +2,8 @@
 
 - Core: `analysis::tyto` builds the RCbenchmark column layout (headers kept
   in `defaults.json`'s `export_profiles.tyto`, not in code) in two variants:
-  steady-state (one row per detected throttle plateau; a profile's own
-  measurement windows would replace the plateau fallback once
-  `docs/pending/throttle-profiles.md` is implemented) and continuous (one
+  steady-state (one row per detected throttle plateau, or per throttle test
+  profile measurement window once that feature lands) and continuous (one
   row per throttle sample, the rest interpolated onto it via a new
   `Series::interp`). Missing sources leave their cell empty, not zero.
   Applies the cross-talk correction when `settings.crosstalk.enabled`.

@@ -8,7 +8,6 @@ content into the main docs, delete the spec here and update this table. Order re
 | Spec | Summary |
 |---|---|
 | [hardware-validation.md](hardware-validation.md) | First runs on the real bench; must be done before trusting anything |
-| [throttle-profiles.md](throttle-profiles.md) | Eased test profiles with pauses and ramps, editor and Monitor panel |
 
 ## Later
 

@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use tb_core::analysis::curves::{detect_plateaus, throttle_curve};
 use tb_core::domain::{ActuatorState, DriverKind};
-use tb_core::profile::{Profile, Step, StepKind};
+use tb_core::profile::{Profile, Segment};
 use tb_core::recording::{load_recording, recording_dir, RecordingState, TestSetup};
 use tb_core::services::bench::{Bench, BenchConfig, BenchEvent, BenchSnapshot, ConnectionState, EventSink};
 use tb_core::Error;
@@ -152,12 +152,24 @@ fn profile_recording_and_curve_analysis() {
     assert!(f.bench.disconnect().is_err(), "must not disconnect while recording");
 
     f.bench.arm(true).unwrap();
-    let hold = |target| Step { kind: StepKind::Hold, target, duration_s: 1.5 };
-    f.bench
-        .run_profile(Profile { name: "test".into(), description: String::new(), steps: vec![hold(0.2), hold(0.4), hold(0.0)] })
-        .unwrap();
+    let profile = Profile {
+        schema: tb_core::profile::CURRENT_SCHEMA,
+        name: "test".into(),
+        description: String::new(),
+        soft_slope_pct_s: 1000.0,
+        end_at_zero: true,
+        esc2: Default::default(),
+        segments: vec![
+            Segment::Transition { target: 20, duration_s: 0.5, easing_pct: 0, esc2_target: None },
+            Segment::Level { duration_s: 1.2, measure: true, discard_s: 0.4 },
+            Segment::Transition { target: 40, duration_s: 0.5, easing_pct: 0, esc2_target: None },
+            Segment::Level { duration_s: 1.2, measure: true, discard_s: 0.4 },
+            Segment::Transition { target: 0, duration_s: 0.5, easing_pct: 0, esc2_target: None },
+        ],
+    };
+    f.bench.run_profile(profile).unwrap();
     assert!(matches!(f.bench.set_throttle(0.1), Err(Error::Safety(_))), "manual control is locked during a profile");
-    keep_alive(&f.bench, Duration::from_millis(4800));
+    keep_alive(&f.bench, Duration::from_millis(4200));
     assert!(f.bench.snapshot().profile.is_none());
     f.bench.disarm().unwrap();
 

@@ -23,7 +23,7 @@ async function loadWithCurve(id: string): Promise<Loaded> {
   const by = (key: string) => data.channels.find((c) => c.key === key)?.series;
   const throttle = by("throttle");
   const thrust = by("thrust");
-  const curve = throttle && thrust && throttle.t.length > 0 ? await api.computeCurve(throttle, thrust, by("torque") ?? null) : [];
+  const curve = throttle && thrust && throttle.t.length > 0 ? await api.computeCurve(throttle, thrust, by("torque") ?? null, data.meta.events) : [];
   return { data, curve };
 }
 

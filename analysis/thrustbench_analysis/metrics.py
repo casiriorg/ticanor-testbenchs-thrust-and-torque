@@ -45,30 +45,52 @@ def detect_plateaus(throttle: Channel, tolerance: float = 0.01, min_duration: fl
     return pd.DataFrame(plateaus, columns=["t0", "t1", "throttle"])
 
 
+def profile_measurement_windows(recording: Recording) -> list[tuple[float, float]] | None:
+    """`(t0, t1)` of every `measure_start`/`measure_end` pair logged by a
+    throttle test profile (``services::bench``), or `None` if the recording
+    has none (an older recording, or one driven by the slider).
+    """
+    events = recording.events
+    starts = events.loc[events["kind"] == "measure_start", "t_s"].tolist()
+    ends = events.loc[events["kind"] == "measure_end", "t_s"].tolist()
+    if not starts or len(starts) != len(ends):
+        return None
+    return list(zip(starts, ends))
+
+
 def throttle_curve(recording: Recording, settle_fraction: float = 0.4) -> pd.DataFrame:
     """Steady thrust and torque at each throttle step of a staircase test.
 
-    The first ``settle_fraction`` of every plateau is discarded, because the
-    motor is still accelerating there.
+    When the recording was driven by a throttle test profile
+    (`docs/pending/throttle-profiles.md`), its own `measure_start`/
+    `measure_end` events are used as the averaging windows. Otherwise, the
+    first `settle_fraction` of every detected plateau is discarded instead,
+    because the motor is still accelerating there.
     """
     throttle = recording.get("throttle")
     thrust = recording.get("thrust")
     if throttle is None or thrust is None or len(throttle.t) == 0:
         raise ValueError("the recording needs 'throttle' and 'thrust' channels (was the ESC driven by the application?)")
     torque = recording.get("torque")
+
+    windows = profile_measurement_windows(recording)
+    if windows is not None:
+        levels = [(t0, t1, throttle.window(t0, t1).v.mean()) for t0, t1 in windows if len(throttle.window(t0, t1).v)]
+    else:
+        levels = [(p.t0 + (p.t1 - p.t0) * settle_fraction, p.t1, p.throttle) for p in detect_plateaus(throttle).itertuples()]
+
     rows = []
-    for plateau in detect_plateaus(throttle).itertuples():
-        t0 = plateau.t0 + (plateau.t1 - plateau.t0) * settle_fraction
-        f = thrust.window(t0, plateau.t1).v
+    for t0, t1, level in levels:
+        f = thrust.window(t0, t1).v
         if len(f) == 0:
             continue
         row = {
-            "throttle_pct": plateau.throttle * 100.0,
+            "throttle_pct": level * 100.0,
             "thrust_N": f.mean(), "thrust_std_N": f.std(ddof=1) if len(f) > 1 else 0.0,
             "thrust_gf": f.mean() / STANDARD_GRAVITY * 1000.0, "samples": len(f),
         }
         if torque is not None:
-            q = torque.window(t0, plateau.t1).v
+            q = torque.window(t0, t1).v
             if len(q):
                 row["torque_Nm"] = q.mean()
                 row["torque_std_Nm"] = q.std(ddof=1) if len(q) > 1 else 0.0

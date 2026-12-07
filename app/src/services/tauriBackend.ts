@@ -62,6 +62,10 @@ export const tauriBackend: Backend = {
   builtinProfiles: () => invoke("builtin_profiles"),
   runProfile: (profile) => invoke("run_profile", { profile }),
   abortProfile: () => invoke("abort_profile"),
+  validateProfile: (profile) => invoke("validate_profile", { profile }),
+  listProfiles: () => invoke("list_profiles"),
+  saveProfile: (profile) => invoke("save_profile", { profile }),
+  deleteProfile: (name) => invoke("delete_profile", { name }),
 
   tare: (channel) => invoke("tare", { channel }),
   setChannelParam: (channel, field, kind, value) => invoke("set_channel_param", { channel, field, kind, value }),
@@ -82,7 +86,7 @@ export const tauriBackend: Backend = {
 
   computeStats: (series) => invoke("compute_stats", { series }),
   computeSpectrum: (series, segmentLen) => invoke("compute_spectrum", { series, segmentLen: segmentLen ?? null }),
-  computeCurve: (throttle, thrust, torque) => invoke("compute_curve", { throttle, thrust, torque }),
+  computeCurve: (throttle, thrust, torque, events) => invoke("compute_curve", { throttle, thrust, torque, events }),
 
   getSettings: () => invoke("get_settings"),
   updateSettings: (settings) => invoke("update_settings", { settings }),

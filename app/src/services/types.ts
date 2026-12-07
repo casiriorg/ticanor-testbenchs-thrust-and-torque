@@ -94,6 +94,9 @@ export interface ProfileStatus {
   name: string;
   elapsed_s: number;
   total_s: number;
+  segment_index: number;
+  segment_kind: string;
+  measuring: boolean;
 }
 
 export interface BenchSnapshot {
@@ -163,16 +166,29 @@ export interface CurvePoint {
   samples: number;
 }
 
-export interface ProfileStep {
-  kind: "hold" | "ramp";
-  target: number;
-  duration_s: number;
+export type Esc2Mode = "off" | "same" | "ratio" | "independent";
+
+export interface Esc2Config {
+  mode: Esc2Mode;
+  /** ESC2 target as a multiple of ESC1's, used only in "ratio" mode. */
+  k: number;
 }
 
+/** Throttle targets and durations are integers 0 to 100 and seconds, matching the file format. */
+export type Segment =
+  | { kind: "transition"; target: number; duration_s: number; easing_pct: number; esc2_target?: number | null }
+  | { kind: "level"; duration_s: number; measure: boolean; discard_s: number }
+  | { kind: "pause"; duration_s: number }
+  | { kind: "ramp"; target: number; duration_s: number; esc2_target?: number | null };
+
 export interface Profile {
+  schema: number;
   name: string;
   description: string;
-  steps: ProfileStep[];
+  soft_slope_pct_s: number;
+  end_at_zero: boolean;
+  esc2: Esc2Config;
+  segments: Segment[];
 }
 
 export interface TestSetup {

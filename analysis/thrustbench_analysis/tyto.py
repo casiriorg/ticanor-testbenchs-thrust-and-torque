@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from .io import Recording
-from .metrics import STANDARD_GRAVITY, detect_plateaus
+from .metrics import STANDARD_GRAVITY, detect_plateaus, profile_measurement_windows
 
 COLUMNS = [
     "Time (s)", "ESC signal (µs)", "Throttle (%)", "Torque (N·m)", "Thrust (kgf)",
@@ -47,12 +47,20 @@ def _rows(recording: Recording, variant: Literal["steady", "continuous"]) -> pd.
         })
         return frame
 
+    # A throttle test profile's own measure_start/measure_end windows are
+    # already the settled part: no extra discard on top, unlike the
+    # detect_plateaus fallback for a recording driven by the slider.
+    windows = profile_measurement_windows(recording)
+    if windows is not None:
+        plateaus = [(t0, t1, throttle.window(t0, t1).v.mean()) for t0, t1 in windows if len(throttle.window(t0, t1).v)]
+    else:
+        plateaus = [(p.t0 + (p.t1 - p.t0) * 0.4, p.t1, p.throttle) for p in detect_plateaus(throttle).itertuples()]
+
     rows = []
-    for p in detect_plateaus(throttle).itertuples():
-        t0 = p.t0 + (p.t1 - p.t0) * 0.4
-        mean_of = lambda c: (c.window(t0, p.t1).v.mean() if c is not None and len(c.window(t0, p.t1).v) else np.nan)  # noqa: E731
+    for t0, t1, level in plateaus:
+        mean_of = lambda c: (c.window(t0, t1).v.mean() if c is not None and len(c.window(t0, t1).v) else np.nan)  # noqa: E731
         rows.append({
-            "t": (t0 + p.t1) / 2.0, "throttle": p.throttle,
+            "t": (t0 + t1) / 2.0, "throttle": level,
             "torque_nm": mean_of(torque), "thrust_n": mean_of(thrust),
             "voltage_v": mean_of(voltage), "current_a": mean_of(current), "rpm": mean_of(rpm),
         })

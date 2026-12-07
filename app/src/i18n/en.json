@@ -105,6 +105,47 @@
     "pass": "Pass",
     "fail": "Fail"
   },
+  "profile": {
+    "title": "Test profile",
+    "editTitle": "Configure test profile",
+    "edit": "Edit…",
+    "newName": "New profile",
+    "deleteSaved": "Delete profile",
+    "valid": "Within ceiling, ends at 0 %, slope OK",
+    "measuring": "measurement window active",
+    "name": "Name",
+    "softSlope": "Soft slope limit (%/s)",
+    "endAtZero": "End at 0 %",
+    "esc2Mode": "ESC2 mode",
+    "esc2Modes": {
+      "off": "Off",
+      "same": "Same as ESC1",
+      "ratio": "Ratio",
+      "independent": "Independent"
+    },
+    "esc2Unavailable": "ESC2 is not available on this device; this profile will be rejected when run.",
+    "ratioK": "Ratio (k)",
+    "addTransition": "+ Transition",
+    "addLevel": "+ Level",
+    "addPause": "+ Pause",
+    "addRamp": "+ Ramp",
+    "kindLabel": "Type",
+    "kind": {
+      "transition": "Transition",
+      "level": "Level",
+      "pause": "Pause",
+      "ramp": "Ramp"
+    },
+    "target": "ESC1 target (%)",
+    "target2": "ESC2 target (%)",
+    "duration": "Duration (s)",
+    "easing": "Easing (%)",
+    "measure": "Measure",
+    "discard": "Discard (s)",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "removeSegment": "Remove segment"
+  },
   "live": {
     "tare": "Tare",
     "taring": "Taring…",

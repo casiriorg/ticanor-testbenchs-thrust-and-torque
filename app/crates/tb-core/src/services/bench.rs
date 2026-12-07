@@ -98,6 +98,9 @@ pub struct ProfileStatus {
     pub name: String,
     pub elapsed_s: f64,
     pub total_s: f64,
+    pub segment_index: usize,
+    pub segment_kind: String,
+    pub measuring: bool,
 }
 
 /// Everything the UI needs to draw its state. Sent on change and at 5 Hz.
@@ -190,6 +193,12 @@ struct Inner {
     last_checks: BTreeMap<u8, CheckPointResult>,
     recorder: Option<Recorder>,
     profile: Option<(Profile, Instant)>,
+    /// `(segment_index, measuring)` as of the last tick, to emit
+    /// `segment_start`/`measure_start`/`measure_end` only on change.
+    profile_last_tick: Option<(usize, bool)>,
+    /// Set once per profile run the first time the supervisor has to clip
+    /// its setpoint, so `profile_rate_limited` is logged only once.
+    profile_rate_limited: bool,
     capture: Option<Capture>,
     latest_t: f64,
     lost_at: Option<Instant>,
@@ -252,7 +261,13 @@ impl Inner {
     fn cut_throttle(&mut self, disarm: bool) {
         self.setpoint = 0.0;
         self.setpoint2 = 0.0;
-        self.profile = None;
+        if self.profile.take().is_some() {
+            if let Some(recorder) = self.recorder.as_mut() {
+                recorder.mark_event("profile_abort", "Profile aborted: throttle cut");
+            }
+        }
+        self.profile_last_tick = None;
+        self.profile_rate_limited = false;
         self.last_sent_setpoint = None;
         self.last_sent_setpoint2 = None;
         self.supervisor.on_zeroed();
@@ -297,10 +312,16 @@ impl Inner {
                 rows: r.rows(),
                 dropped_rows: r.dropped_rows(),
             }),
-            profile: self.profile.as_ref().map(|(p, started)| ProfileStatus {
-                name: p.name.clone(),
-                elapsed_s: started.elapsed().as_secs_f64(),
-                total_s: p.total_duration(),
+            profile: self.profile.as_ref().map(|(p, started)| {
+                let tick = p.eval(started.elapsed().as_secs_f64());
+                ProfileStatus {
+                    name: p.name.clone(),
+                    elapsed_s: started.elapsed().as_secs_f64(),
+                    total_s: p.total_duration(),
+                    segment_index: tick.map(|t| t.segment_index).unwrap_or_default(),
+                    segment_kind: tick.map(|t| t.segment_kind.to_string()).unwrap_or_default(),
+                    measuring: tick.is_some_and(|t| t.measuring),
+                }
             }),
             tare_age_s: self.tare_at.map(|t| t.elapsed().as_secs_f64()),
             last_checks: self.last_checks.clone(),
@@ -406,6 +427,8 @@ impl Bench {
             last_checks: BTreeMap::new(),
             recorder: None,
             profile: None,
+            profile_last_tick: None,
+            profile_rate_limited: false,
             capture: None,
             latest_t: 0.0,
             lost_at: None,
@@ -694,19 +717,48 @@ impl Bench {
             return;
         }
 
-        // Profile playback overrides the manual setpoint.
+        // Profile playback overrides the manual setpoint for both outputs.
         if let Some((profile, started)) = inner.profile.as_ref() {
-            match profile.setpoint_at(started.elapsed().as_secs_f64()) {
-                Some(value) => inner.setpoint = value,
+            let elapsed = started.elapsed().as_secs_f64();
+            match profile.eval(elapsed) {
+                Some(tick) => {
+                    inner.setpoint = tick.esc1;
+                    inner.setpoint2 = tick.esc2.unwrap_or(0.0);
+                    let previous = inner.profile_last_tick;
+                    inner.profile_last_tick = Some((tick.segment_index, tick.measuring));
+                    if previous.map(|(i, _)| i) != Some(tick.segment_index) {
+                        if let Some(recorder) = inner.recorder.as_mut() {
+                            recorder.mark_event("segment_start", &format!("segment {} ({})", tick.segment_index + 1, tick.segment_kind));
+                        }
+                    }
+                    if previous.is_some_and(|(_, measuring)| measuring != tick.measuring) {
+                        if let Some(recorder) = inner.recorder.as_mut() {
+                            recorder.mark_event(if tick.measuring { "measure_start" } else { "measure_end" }, &format!("segment {}", tick.segment_index + 1));
+                        }
+                    }
+                }
                 None => {
+                    let name = profile.name.clone();
                     inner.setpoint = 0.0;
+                    inner.setpoint2 = 0.0;
                     inner.profile = None;
-                    alarms.push(inner.alarm(AlarmLevel::Info, "profile_done", "The throttle profile finished."));
+                    inner.profile_last_tick = None;
+                    inner.profile_rate_limited = false;
+                    if let Some(recorder) = inner.recorder.as_mut() {
+                        recorder.mark_event("profile_end", &format!("Profile '{name}' finished"));
+                    }
+                    alarms.push(inner.alarm(AlarmLevel::Info, "profile_done", format!("The throttle profile '{name}' finished.")));
                 }
             }
         }
 
         let shaped = inner.supervisor.shape_setpoint(inner.setpoint, now);
+        if inner.profile.is_some() && !inner.profile_rate_limited && (shaped - inner.setpoint).abs() > 1e-3 {
+            inner.profile_rate_limited = true;
+            if let Some(recorder) = inner.recorder.as_mut() {
+                recorder.mark_event("profile_rate_limited", "The supervisor clipped the profile's ESC1 setpoint");
+            }
+        }
         let stale = inner.last_sent_setpoint.map_or(true, |(value, at)| (value - shaped).abs() > 1e-4 || at.elapsed() >= SETPOINT_REFRESH);
         if stale {
             let result = inner.driver.as_mut().map(|d| d.set_throttle(0, shaped));
@@ -721,9 +773,15 @@ impl Bench {
             }
         }
 
-        // ESC2: same shaping and refresh rule, independent of the profile
-        // (which drives it through `esc2` modes, not implemented yet).
+        // ESC2: same shaping and refresh rule. A running profile drives
+        // `setpoint2` itself through the segment's `esc2` mode.
         let shaped2 = inner.supervisor.shape_setpoint2(inner.setpoint2, now);
+        if inner.profile.is_some() && !inner.profile_rate_limited && (shaped2 - inner.setpoint2).abs() > 1e-3 {
+            inner.profile_rate_limited = true;
+            if let Some(recorder) = inner.recorder.as_mut() {
+                recorder.mark_event("profile_rate_limited", "The supervisor clipped the profile's ESC2 setpoint");
+            }
+        }
         let stale2 = inner.last_sent_setpoint2.map_or(true, |(value, at)| (value - shaped2).abs() > 1e-4 || at.elapsed() >= SETPOINT_REFRESH);
         if stale2 {
             let result = inner.driver.as_mut().map(|d| d.set_throttle(1, shaped2));
@@ -953,15 +1011,26 @@ impl Bench {
         self.lock().supervisor.note_ui_alive(Instant::now());
     }
 
+    fn esc2_available(inner: &Inner) -> bool {
+        inner.connection.as_ref().is_some_and(|c| c.device.capabilities & capability::PWM2 != 0)
+    }
+
     pub fn run_profile(&self, profile: Profile) -> Result<()> {
         let mut inner = self.lock();
         if !inner.is_armed() {
             return Err(Error::Safety("arm the output first".into()));
         }
-        profile.validate(inner.supervisor.limits().max_throttle)?;
+        let limits = inner.supervisor.limits();
+        profile.validate(limits.max_throttle, limits.max_rise_per_s, Self::esc2_available(&inner))?;
         if let Some(recorder) = inner.recorder.as_mut() {
             recorder.mark_event("profile_start", &profile.name);
         }
+        // Best-effort countdown; a buzzer-less or disconnected board just skips it.
+        if let Some(connection) = inner.connection.as_ref() {
+            let _ = connection.session.beep(3, 150, 850);
+        }
+        inner.profile_last_tick = None;
+        inner.profile_rate_limited = false;
         inner.profile = Some((profile, Instant::now()));
         inner.dirty = true;
         Ok(())
@@ -972,6 +1041,9 @@ impl Bench {
         let mut inner = self.lock();
         if inner.profile.take().is_some() {
             inner.setpoint = 0.0;
+            inner.setpoint2 = 0.0;
+            inner.profile_last_tick = None;
+            inner.profile_rate_limited = false;
             if let Some(recorder) = inner.recorder.as_mut() {
                 recorder.mark_event("profile_abort", "Profile aborted by the operator");
             }
@@ -980,7 +1052,69 @@ impl Bench {
     }
 
     pub fn builtin_profiles(&self) -> Vec<Profile> {
-        Profile::builtins(self.lock().supervisor.limits().max_throttle)
+        Profile::templates(self.lock().supervisor.limits().max_throttle)
+    }
+
+    pub fn validate_profile(&self, profile: &Profile) -> Result<()> {
+        let inner = self.lock();
+        let limits = inner.supervisor.limits();
+        profile.validate(limits.max_throttle, limits.max_rise_per_s, Self::esc2_available(&inner))
+    }
+
+    fn profiles_dir(&self) -> PathBuf {
+        self.lock().data_dir().join("profiles")
+    }
+
+    /// Sanitizes a profile name into a safe file stem (letters, digits,
+    /// space, dash and underscore only; everything else becomes `_`).
+    fn profile_file_stem(name: &str) -> String {
+        let cleaned: String = name
+            .trim()
+            .chars()
+            .map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { '_' })
+            .collect();
+        if cleaned.trim().is_empty() {
+            "profile".into()
+        } else {
+            cleaned.trim().to_string()
+        }
+    }
+
+    pub fn list_profiles(&self) -> Result<Vec<Profile>> {
+        let dir = self.profiles_dir();
+        if !dir.exists() {
+            return Ok(Vec::new());
+        }
+        let mut profiles = Vec::new();
+        for entry in std::fs::read_dir(&dir).map_err(Error::Io)? {
+            let entry = entry.map_err(Error::Io)?;
+            if entry.path().extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let text = std::fs::read_to_string(entry.path()).map_err(Error::Io)?;
+            match crate::profile::parse_profile_file(&text) {
+                Ok(profile) => profiles.push(profile),
+                Err(e) => log::warn!("skipping unreadable profile {}: {e}", entry.path().display()),
+            }
+        }
+        profiles.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(profiles)
+    }
+
+    pub fn save_profile(&self, profile: &Profile) -> Result<()> {
+        let dir = self.profiles_dir();
+        std::fs::create_dir_all(&dir).map_err(Error::Io)?;
+        let path = dir.join(format!("{}.json", Self::profile_file_stem(&profile.name)));
+        let text = serde_json::to_string_pretty(profile).map_err(|e| Error::Invalid(e.to_string()))?;
+        std::fs::write(path, text).map_err(Error::Io)
+    }
+
+    pub fn delete_profile(&self, name: &str) -> Result<()> {
+        let path = self.profiles_dir().join(format!("{}.json", Self::profile_file_stem(name)));
+        if path.exists() {
+            std::fs::remove_file(path).map_err(Error::Io)?;
+        }
+        Ok(())
     }
 
     // ----------------------------------------------------- device settings

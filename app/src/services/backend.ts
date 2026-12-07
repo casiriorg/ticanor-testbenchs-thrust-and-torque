@@ -9,7 +9,7 @@ import { mockBackend } from "./mockBackend";
 import { tauriBackend } from "./tauriBackend";
 import type {
   AppSettings, BenchEvent, BenchSnapshot, CalFit, CalPoint, CheckPointResult, CurvePoint, DriverKind, PortCandidate, Profile,
-  RawCapture, RecordingData, RecordingStatus, RecordingSummary, Reference, Series, SessionMeta, Spectrum, Stats, TestSetup,
+  RawCapture, RecordingData, RecordingEvent, RecordingStatus, RecordingSummary, Reference, Series, SessionMeta, Spectrum, Stats, TestSetup,
 } from "./types";
 
 export interface Backend {
@@ -37,6 +37,10 @@ export interface Backend {
   builtinProfiles(): Promise<Profile[]>;
   runProfile(profile: Profile): Promise<void>;
   abortProfile(): Promise<void>;
+  validateProfile(profile: Profile): Promise<void>;
+  listProfiles(): Promise<Profile[]>;
+  saveProfile(profile: Profile): Promise<void>;
+  deleteProfile(name: string): Promise<void>;
 
   tare(channel: number): Promise<RawCapture>;
   setChannelParam(channel: number, field: number, kind: "u32" | "i32" | "f32", value: number): Promise<void>;
@@ -57,7 +61,7 @@ export interface Backend {
 
   computeStats(series: Series): Promise<Stats | null>;
   computeSpectrum(series: Series, segmentLen?: number): Promise<Spectrum>;
-  computeCurve(throttle: Series, thrust: Series, torque: Series | null): Promise<CurvePoint[]>;
+  computeCurve(throttle: Series, thrust: Series, torque: Series | null, events: RecordingEvent[]): Promise<CurvePoint[]>;
 
   getSettings(): Promise<AppSettings>;
   updateSettings(settings: AppSettings): Promise<void>;

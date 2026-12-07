@@ -55,3 +55,23 @@ pub fn run_profile(state: State<'_, AppState>, profile: Profile) -> CommandResul
 pub fn abort_profile(state: State<'_, AppState>) {
     state.bench.abort_profile();
 }
+
+#[tauri::command(async)]
+pub fn validate_profile(state: State<'_, AppState>, profile: Profile) -> CommandResult<()> {
+    state.bench.validate_profile(&profile)
+}
+
+#[tauri::command(async)]
+pub fn list_profiles(state: State<'_, AppState>) -> CommandResult<Vec<Profile>> {
+    state.bench.list_profiles()
+}
+
+#[tauri::command(async)]
+pub fn save_profile(state: State<'_, AppState>, profile: Profile) -> CommandResult<()> {
+    state.bench.save_profile(&profile)
+}
+
+#[tauri::command(async)]
+pub fn delete_profile(state: State<'_, AppState>, name: String) -> CommandResult<()> {
+    state.bench.delete_profile(&name)
+}
