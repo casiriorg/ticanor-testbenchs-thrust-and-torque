@@ -77,6 +77,7 @@ fn main() {
             controllers::recording::import_rcbenchmark_csv,
             controllers::analysis::compute_stats,
             controllers::analysis::compute_spectrum,
+            controllers::analysis::compute_spectrogram,
             controllers::analysis::compute_curve,
             controllers::settings::get_settings,
             controllers::settings::update_settings,

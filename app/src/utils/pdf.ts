@@ -5,7 +5,7 @@
 import { jsPDF } from "jspdf";
 
 import type { AppSettings, CurvePoint, RecordingData, Stats } from "../services/types";
-import { channelDisplay, formatDuration } from "./units";
+import { channelDisplay, formatDuration, prettyChannelName } from "./units";
 
 const MARGIN = 40;
 const PAGE_WIDTH = 595; // A4 at 72pt/in, minus nothing (doc.internal.pageSize could differ slightly by jsPDF version)
@@ -75,10 +75,11 @@ export function buildRecordingPdf(
     ensureRoom();
     const s = stats[c.key];
     const d = channelDisplay(c.sensor_type, units);
+    const name = prettyChannelName(c.name);
     line(
       s
-        ? `${c.name} (${d.unit}): mean ${d.convert(s.mean).toFixed(d.digits)}  std ${d.convert(s.std).toFixed(d.digits)}  min ${d.convert(s.min).toFixed(d.digits)}  max ${d.convert(s.max).toFixed(d.digits)}  rate ${s.rate_hz.toFixed(1)} Hz`
-        : `${c.name}: no data`,
+        ? `${name} (${d.unit}): mean ${d.convert(s.mean).toFixed(d.digits)}  std ${d.convert(s.std).toFixed(d.digits)}  min ${d.convert(s.min).toFixed(d.digits)}  max ${d.convert(s.max).toFixed(d.digits)}  rate ${s.rate_hz.toFixed(1)} Hz`
+        : `${name}: no data`,
       9.5,
     );
   }

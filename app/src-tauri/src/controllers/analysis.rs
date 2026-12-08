@@ -3,7 +3,7 @@
 //! serve real-time and recorded data.
 
 use tb_core::analysis::curves::{detect_plateaus, plateaus_from_events, throttle_curve, CurvePoint};
-use tb_core::analysis::spectrum::{amplitude_spectrum, Spectrum};
+use tb_core::analysis::spectrum::{amplitude_spectrum, spectrogram, Spectrogram, Spectrum};
 use tb_core::analysis::stats::{describe, Stats};
 use tb_core::analysis::Series;
 use tb_core::recording::recorder::RecordingEvent;
@@ -18,6 +18,11 @@ pub fn compute_stats(series: Series) -> Option<Stats> {
 #[tauri::command(async)]
 pub fn compute_spectrum(series: Series, segment_len: Option<usize>) -> CommandResult<Spectrum> {
     amplitude_spectrum(&series, segment_len)
+}
+
+#[tauri::command(async)]
+pub fn compute_spectrogram(series: Series, slices: usize, segment_len: Option<usize>) -> Option<Spectrogram> {
+    spectrogram(&series, slices, segment_len)
 }
 
 /// Thrust (and torque) versus throttle. Uses a throttle test profile's own

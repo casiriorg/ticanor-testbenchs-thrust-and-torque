@@ -6,46 +6,12 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { api } from "../services/backend";
-import type { Series, Spectrum } from "../services/types";
+import type { Series, Spectrogram, Spectrum } from "../services/types";
 import { Heatmap } from "./Heatmap";
 import type { Line } from "./LineChart";
 import { LineChart } from "./LineChart";
 
 type Mode = "line" | "heatmap";
-
-interface Spectrogram {
-  /** Slice centres, seconds since the series' first sample. */
-  times: number[];
-  freq: number[];
-  matrix: number[][];
-}
-
-/** Splits `series` into `slices` consecutive windows and spectrum-analyses each. */
-async function computeSpectrogram(series: Series, slices: number): Promise<Spectrogram | null> {
-  const t0 = series.t[0];
-  const t1 = series.t[series.t.length - 1];
-  if (!(t1 > t0)) return null;
-  const step = (t1 - t0) / slices;
-  const windows = Array.from({ length: slices }, (_, i) => ({ a: t0 + i * step, b: t0 + (i + 1) * step }));
-  const results = await Promise.all(
-    windows.map(async ({ a, b }) => {
-      const start = series.t.findIndex((t) => t >= a);
-      if (start === -1) return null;
-      let end = series.t.findIndex((t) => t > b);
-      if (end === -1) end = series.t.length;
-      if (end - start < 16) return null;
-      try {
-        const spectrum = await api.computeSpectrum({ t: series.t.slice(start, end), v: series.v.slice(start, end) });
-        return { t: (a + b) / 2 - t0, spectrum };
-      } catch {
-        return null;
-      }
-    }),
-  );
-  const ok = results.filter((r): r is { t: number; spectrum: Spectrum } => r !== null);
-  if (ok.length === 0) return null;
-  return { times: ok.map((r) => r.t), freq: ok[0].spectrum.freq_hz, matrix: ok.map((r) => r.spectrum.amplitude) };
-}
 
 export function SpectrumPanel({
   series,
@@ -78,7 +44,7 @@ export function SpectrumPanel({
     if (mode === "line") {
       api.computeSpectrum(series, 256).then((s) => !cancelled && setSpectrum(s)).catch(() => !cancelled && setSpectrum(null));
     } else {
-      computeSpectrogram(series, heatmapSlices).then((s) => !cancelled && setSpectrogram(s)).catch(() => !cancelled && setSpectrogram(null));
+      api.computeSpectrogram(series, heatmapSlices).then((s) => !cancelled && setSpectrogram(s)).catch(() => !cancelled && setSpectrogram(null));
     }
     return () => {
       cancelled = true;
@@ -118,7 +84,7 @@ export function SpectrumPanel({
           <p className="muted">{t("live.noData")}</p>
         )
       ) : spectrogram ? (
-        <Heatmap times={spectrogram.times} freq={spectrogram.freq} matrix={heatMatrix} height={190} xLabel="s" yLabel="Hz" unit={unit} exportName={`${exportName}_spectrogram`} />
+        <Heatmap times={spectrogram.times} freq={spectrogram.freq_hz} matrix={heatMatrix} height={190} xLabel="s" yLabel="Hz" unit={unit} exportName={`${exportName}_spectrogram`} />
       ) : (
         <p className="muted">{t("live.noData")}</p>
       )}

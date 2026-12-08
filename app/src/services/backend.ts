@@ -9,7 +9,7 @@ import { mockBackend } from "./mockBackend";
 import { tauriBackend } from "./tauriBackend";
 import type {
   AppSettings, BenchEvent, BenchSnapshot, CalFit, CalPoint, CheckPointResult, CurvePoint, DriverKind, PortCandidate, Profile,
-  RawCapture, RecordingData, RecordingEvent, RecordingStatus, RecordingSummary, Reference, Series, SessionMeta, Spectrum, Stats, TestSetup,
+  RawCapture, RecordingData, RecordingEvent, RecordingStatus, RecordingSummary, Reference, Series, SessionMeta, Spectrogram, Spectrum, Stats, TestSetup,
 } from "./types";
 
 export interface Backend {
@@ -48,7 +48,7 @@ export interface Backend {
   setGlobalParam(name: string, value: number): Promise<void>;
   saveDeviceConfig(): Promise<void>;
   loadDeviceDefaults(): Promise<void>;
-  applyLoadCellProfile(channel: number, profileId: string, torqueArmMm: number | null): Promise<void>;
+  applyLoadCellProfile(channel: number, profileId: string, capacityKg: number, torqueArmMm: number | null): Promise<void>;
   captureCalibrationPoint(channel: number, kind: "thrust" | "torque", massG: number): Promise<CalPoint>;
   fitCalibration(points: CalPoint[]): Promise<CalFit>;
   applyCalibration(channel: number, points: CalPoint[]): Promise<CalFit>;
@@ -61,6 +61,8 @@ export interface Backend {
 
   computeStats(series: Series): Promise<Stats | null>;
   computeSpectrum(series: Series, segmentLen?: number): Promise<Spectrum>;
+  /** `null` if the series spans too little time or too few samples for any slice. */
+  computeSpectrogram(series: Series, slices: number, segmentLen?: number): Promise<Spectrogram | null>;
   computeCurve(throttle: Series, thrust: Series, torque: Series | null, events: RecordingEvent[]): Promise<CurvePoint[]>;
 
   getSettings(): Promise<AppSettings>;

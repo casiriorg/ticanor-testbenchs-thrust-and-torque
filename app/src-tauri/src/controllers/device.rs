@@ -82,8 +82,8 @@ pub fn load_device_defaults(state: State<'_, AppState>) -> CommandResult<()> {
 }
 
 #[tauri::command(async)]
-pub fn apply_load_cell_profile(state: State<'_, AppState>, channel: u8, profile_id: String, torque_arm_mm: Option<f64>) -> CommandResult<()> {
-    state.bench.apply_load_cell_profile(channel, &profile_id, torque_arm_mm)
+pub fn apply_load_cell_profile(state: State<'_, AppState>, channel: u8, profile_id: String, capacity_kg: f64, torque_arm_mm: Option<f64>) -> CommandResult<()> {
+    state.bench.apply_load_cell_profile(channel, &profile_id, capacity_kg, torque_arm_mm)
 }
 
 #[tauri::command(async)]

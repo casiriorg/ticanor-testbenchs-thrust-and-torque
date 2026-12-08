@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { CalibrationIcon, DeviceIcon, GaugeIcon, SettingsIcon } from "../components/Icons";
 import { InfoTip } from "../components/InfoTip";
 import { NumberField, Section, SelectField } from "../components/Fields";
 import { api } from "../services/backend";
-import type { AppSettings, CalFit, ChannelDescriptor, LoadCellProfile } from "../services/types";
+import type { AppSettings, CalFit, ChannelDescriptor } from "../services/types";
 import { CHANNEL_FIELD, SENSOR } from "../services/types";
 import { useBench } from "../stores/benchStore";
 
@@ -40,17 +41,20 @@ function ChannelRow({ channel }: { channel: ChannelDescriptor }) {
   const profiles = useBench((s) => s.reference?.load_cell_profiles ?? []);
   const settings = useBench((s) => s.settings);
   const save = useBench((s) => s.saveSettings);
-  const [profileId, setProfileId] = useState(settings?.channel_load_cell[String(channel.id)] ?? profiles[0]?.id ?? "");
+  const assigned = settings?.channel_load_cell[String(channel.id)];
+  const [profileId, setProfileId] = useState(assigned?.profile_id ?? profiles[0]?.id ?? "");
+  const [capacity, setCapacity] = useState<number | null>(assigned && assigned.capacity_kg > 0 ? assigned.capacity_kg : 10);
   // Lever arm of the BP1 head: torque axis to the M4 transmission rod (docs/hardware.md).
   const [arm, setArm] = useState<number | null>(30.5);
   const isTorque = channel.sensor_type === SENSOR.torque;
   const set = (field: number, value: number) => void run(() => api.setChannelParam(channel.id, field, "u32", value));
 
   const applyProfile = async () => {
-    const applied = await run(() => api.applyLoadCellProfile(channel.id, profileId, isTorque ? arm : null));
+    if (capacity === null || capacity <= 0) return;
+    const applied = await run(() => api.applyLoadCellProfile(channel.id, profileId, capacity, isTorque ? arm : null));
     if (applied === undefined || !settings) return;
-    // Remembered so the monitor knows which profile's safe_max_kgf applies to this channel.
-    void save({ ...settings, channel_load_cell: { ...settings.channel_load_cell, [String(channel.id)]: profileId } });
+    // Remembered so the monitor knows this channel's rated capacity (the "cell max" line).
+    void save({ ...settings, channel_load_cell: { ...settings.channel_load_cell, [String(channel.id)]: { profile_id: profileId, capacity_kg: capacity } } });
   };
 
   return (
@@ -69,11 +73,12 @@ function ChannelRow({ channel }: { channel: ChannelDescriptor }) {
       <td>{channel.calibrated ? new Date(channel.cal_time * 1000).toLocaleDateString() : <em className="warn">{t("device.nominal")}</em>}</td>
       <td>
         <div className="row tight">
-          <select aria-label={t("device.cellProfile")} value={profileId} onChange={(e) => setProfileId(e.target.value)}>
+          <select aria-label={t("device.cellType")} title={t("device.cellType")} value={profileId} onChange={(e) => setProfileId(e.target.value)}>
             {profiles.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
           </select>
+          <input type="number" step={0.1} min={0} className="short" aria-label={t("device.cellCapacity")} title={t("device.cellCapacity")} value={capacity ?? ""} onChange={(e) => setCapacity(Number.isNaN(e.target.valueAsNumber) ? null : e.target.valueAsNumber)} />
           {isTorque && <input type="number" step={0.1} className="short" aria-label={t("device.torqueArm")} title={t("device.torqueArm")} value={arm ?? ""} onChange={(e) => setArm(Number.isNaN(e.target.valueAsNumber) ? null : e.target.valueAsNumber)} />}
-          <button title={t("device.applyProfileInfo")} onClick={() => void applyProfile()}>{t("device.applyProfile")}</button>
+          <button disabled={capacity === null || capacity <= 0} title={t("device.applyProfileInfo")} onClick={() => void applyProfile()}>{t("device.applyProfile")}</button>
         </div>
       </td>
     </tr>
@@ -148,13 +153,12 @@ function LastCheck({ channelId }: { channelId: number }) {
 }
 
 /** Full scale of one load-cell channel, in N (thrust) or N·m (torque); `null`
- * if it has no load cell profile applied. */
-function fullScaleN(cell: ChannelDescriptor | undefined, settings: AppSettings, profiles: LoadCellProfile[], gravity: number): number | null {
+ * if it has no rated capacity assigned. */
+function fullScaleN(cell: ChannelDescriptor | undefined, settings: AppSettings, gravity: number): number | null {
   if (!cell) return null;
-  const profileId = settings.channel_load_cell[String(cell.id)];
-  const profile = profiles.find((p) => p.id === profileId);
-  if (!profile) return null;
-  const thrustFs = profile.capacity_kg * gravity;
+  const assigned = settings.channel_load_cell[String(cell.id)];
+  if (!assigned || assigned.capacity_kg <= 0) return null;
+  const thrustFs = assigned.capacity_kg * gravity;
   return cell.sensor_type === SENSOR.torque ? thrustFs * (settings.calibration.torque_arm_mm / 1000) : thrustFs;
 }
 
@@ -164,14 +168,13 @@ function CrosstalkPanel({ cells }: { cells: ChannelDescriptor[] }) {
   const { t } = useTranslation();
   const settings = useBench((s) => s.settings)!;
   const save = useBench((s) => s.saveSettings);
-  const profiles = useBench((s) => s.reference?.load_cell_profiles ?? []);
   const thrust = cells.find((c) => c.sensor_type === SENSOR.thrust);
   const torque = cells.find((c) => c.sensor_type === SENSOR.torque);
   const { crosstalk } = settings;
   if (crosstalk.date === 0) return null;
 
-  const thrustFs = fullScaleN(thrust, settings, profiles, settings.gravity);
-  const torqueFs = fullScaleN(torque, settings, profiles, settings.gravity);
+  const thrustFs = fullScaleN(thrust, settings, settings.gravity);
+  const torqueFs = fullScaleN(torque, settings, settings.gravity);
   const qtPct = thrustFs && torqueFs ? (Math.abs(crosstalk.c_qt) * thrustFs) / torqueFs * 100 : null;
   const tqPct = thrustFs && torqueFs ? (Math.abs(crosstalk.c_tq) * torqueFs) / thrustFs * 100 : null;
   const classify = (pct: number | null) => (pct === null ? "" : pct < 0.5 ? t("device.xtalkNegligible") : pct <= 2 ? t("device.xtalkCorrectable") : t("device.xtalkMechanical"));
@@ -314,19 +317,19 @@ export function DeviceView() {
 
   return (
     <div className="stack">
-      <Section title={t("device.info")}>
+      <Section title={t("device.info")} icon={<DeviceIcon />}>
         <p>{t("device.firmware")} <strong>{device.firmware}</strong> · {t("device.protocol")} <strong>{device.protocol_version}</strong> · {t("device.uid")} <span className="mono">{device.uid.toString(16).toUpperCase().padStart(8, "0")}</span></p>
       </Section>
-      <Section title={t("device.channels")}>
+      <Section title={t("device.channels")} icon={<GaugeIcon />}>
         <div className="table-scroll">
           <table>
-            <thead><tr><th /><th>{t("device.enabled")}</th><th>{t("device.gain")}</th><th>{t("device.invert")}</th><th className="n">{t("device.offset")}</th><th className="n">{t("device.scale")}</th><th>{t("device.calibrated")}</th><th>{t("device.cellProfile")}</th></tr></thead>
+            <thead><tr><th /><th>{t("device.enabled")}</th><th>{t("device.gain")}</th><th>{t("device.invert")}</th><th className="n">{t("device.offset")}</th><th className="n">{t("device.scale")}</th><th>{t("device.calibrated")}</th><th>{t("device.cellType")}</th></tr></thead>
             <tbody>{cells.map((c) => <ChannelRow key={c.id} channel={c} />)}</tbody>
           </table>
         </div>
       </Section>
-      <Section title={t("device.calibration")} info={t("device.calibrationInfo")}><Calibration channels={snapshot.channels} /></Section>
-      <Section title={t("device.board")} info={t("device.boardInfo")}><BoardSettings /></Section>
+      <Section title={t("device.calibration")} info={t("device.calibrationInfo")} icon={<CalibrationIcon />}><Calibration channels={snapshot.channels} /></Section>
+      <Section title={t("device.board")} info={t("device.boardInfo")} icon={<SettingsIcon />}><BoardSettings /></Section>
     </div>
   );
 }

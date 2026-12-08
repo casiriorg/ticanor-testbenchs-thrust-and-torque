@@ -26,13 +26,10 @@
   ],
 
   "load_cell_profiles": [
-    { "id": "bar_10kg", "label": "Bar cell 10 kg", "capacity_kg": 10.0, "sensitivity_mv_v": 1.0, "safe_max_kgf": 10.5 },
-    { "id": "bar_5kg", "label": "Bar cell 5 kg", "capacity_kg": 5.0, "sensitivity_mv_v": 1.0, "safe_max_kgf": 5.25 },
-    { "id": "bar_3kg", "label": "Bar cell 3 kg", "capacity_kg": 3.0, "sensitivity_mv_v": 1.0, "safe_max_kgf": 3.15 },
-    { "id": "bar_20kg", "label": "Bar cell 20 kg", "capacity_kg": 20.0, "sensitivity_mv_v": 1.0, "safe_max_kgf": 21.0 },
-    { "id": "s_type_50kg", "label": "S-type cell 50 kg", "capacity_kg": 50.0, "sensitivity_mv_v": 2.0, "safe_max_kgf": 52.5 }
+    { "id": "bar", "label": "Rectangular (bar) strain gauge", "sensitivity_mv_v": 1.0 },
+    { "id": "s_type", "label": "S-type", "sensitivity_mv_v": 2.0 }
   ],
-  "default_load_cell_profile": "bar_10kg",
+  "default_load_cell_profile": "bar",
 
   "setup_options": {
     "motor_type": ["outrunner", "inrunner"],

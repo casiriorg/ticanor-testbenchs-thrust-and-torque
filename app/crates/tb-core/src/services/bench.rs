@@ -1166,9 +1166,13 @@ impl Bench {
         self.refresh_channels(&session)
     }
 
-    /// Writes the nominal scale of a catalogued load cell to a channel.
-    /// The channel is marked uncalibrated until a real calibration is done.
-    pub fn apply_load_cell_profile(&self, channel: u8, profile_id: &str, torque_arm_mm: Option<f64>) -> Result<()> {
+    /// Writes the nominal scale for a load cell type and rated capacity to a
+    /// channel. The channel is marked uncalibrated until a real calibration
+    /// is done.
+    pub fn apply_load_cell_profile(&self, channel: u8, profile_id: &str, capacity_kg: f64, torque_arm_mm: Option<f64>) -> Result<()> {
+        if capacity_kg <= 0.0 {
+            return Err(Error::Invalid("the rated capacity must be greater than zero".into()));
+        }
         let profile = defaults()
             .load_cell_profiles
             .iter()
@@ -1176,7 +1180,7 @@ impl Bench {
             .ok_or_else(|| Error::Invalid(format!("unknown load cell profile {profile_id}")))?;
         let session = self.session()?;
         let descriptor = session.channels().into_iter().find(|c| c.id == channel).ok_or_else(|| Error::Invalid("unknown channel".into()))?;
-        let mut scale = profile.nominal_counts_per_newton(descriptor.gain.max(64), 9.80665);
+        let mut scale = profile.nominal_counts_per_newton(descriptor.gain.max(64), 9.80665, capacity_kg);
         if descriptor.sensor_type == sensor::LOAD_CELL_TORQUE {
             let arm = torque_arm_mm.filter(|a| *a > 0.0).ok_or_else(|| Error::Invalid("the torque arm length is required".into()))?;
             scale /= arm * 1e-3;

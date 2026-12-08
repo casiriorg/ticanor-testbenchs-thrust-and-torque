@@ -6,7 +6,7 @@
 import type { Backend } from "./backend";
 import type {
   ActuatorState, Alarm, AppSettings, BenchEvent, BenchSnapshot, CalPoint, CheckPointResult, ChannelDescriptor, CurvePoint, Esc2Config, Profile,
-  RecordingData, RecordingSummary, Reference, Sample, Segment, Series, TestSetup,
+  RecordingData, RecordingSummary, Reference, Sample, Segment, Series, Spectrum, TestSetup,
 } from "./types";
 
 const THRUST_SCALE = 21898.2;
@@ -18,7 +18,7 @@ const settings: AppSettings = {
   safety: { max_throttle: 0.6, max_rise_per_s: 0.5, max_thrust_n: 12, max_torque_nm: 0.6, ui_timeout_ms: 1500 },
   display: { window_s: 20, smoothing_samples: 1, mains_filter: "off" },
   calibration: { torque_arm_mm: 30.2, force_ratio: 1, capture_seconds: 3, thrust_points_g: [0, 500, 1000, 2000, 3000], torque_points_g: [0, 100, 200, 500] },
-  tare_max_age_min: 10, channel_names: {}, channel_load_cell: { "1": "bar_10kg", "2": "bar_10kg" },
+  tare_max_age_min: 10, channel_names: {}, channel_load_cell: { "1": { profile_id: "bar", capacity_kg: 10 }, "2": { profile_id: "bar", capacity_kg: 10 } },
   channel_nonlinearity_pct: {}, check_tolerance_pct: 0.5,
   crosstalk: { c_qt: 0, c_tq: 0, date: 0, thrust_cal_date: 0, torque_cal_date: 0, enabled: false },
 };
@@ -30,8 +30,8 @@ const reference: Reference = {
     { code: 64, key: "throttle", label: "Throttle", unit: "" },
   ],
   load_cell_profiles: [
-    { id: "bar_10kg", label: "Bar cell 10 kg", capacity_kg: 10, sensitivity_mv_v: 1, safe_max_kgf: 10.5 },
-    { id: "bar_3kg", label: "Bar cell 3 kg", capacity_kg: 3, sensitivity_mv_v: 1, safe_max_kgf: 3.15 },
+    { id: "bar", label: "Rectangular (bar) strain gauge", sensitivity_mv_v: 1 },
+    { id: "s_type", label: "S-type", sensitivity_mv_v: 2 },
   ],
   setup_options: {
     motor_type: ["outrunner", "inrunner"], propeller_material: ["carbon fibre", "plastic", "wood"],
@@ -448,6 +448,24 @@ function seedLibrary() {
 const need = (ok: boolean, message: string, code = "safety") => { if (!ok) throw { code, message }; };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Welch-ish amplitude spectrum, good enough to exercise the UI against (the real
+ * estimate lives in `crates/tb-core/src/analysis/spectrum.rs`). Shared by
+ * `computeSpectrum` and `computeSpectrogram` (one slice at a time). */
+function spectrumOf(series: Series): Spectrum {
+  need(series.v.length >= 16, "not enough samples for a spectrum", "invalid");
+  const n = Math.min(256, 2 ** Math.floor(Math.log2(series.v.length)));
+  const v = series.v.slice(-n), rate = (n - 1) / (series.t[series.t.length - 1] - series.t[series.t.length - n]);
+  const m = v.reduce((s, x) => s + x, 0) / n;
+  const amplitude: number[] = [], freq: number[] = [];
+  for (let k = 0; k <= n / 2; k++) {
+    let re = 0, im = 0;
+    for (let i = 0; i < n; i++) { const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n); re += (v[i] - m) * w * Math.cos((2 * Math.PI * k * i) / n); im -= (v[i] - m) * w * Math.sin((2 * Math.PI * k * i) / n); }
+    amplitude.push((2 * Math.hypot(re, im)) / (n / 2));
+    freq.push((k * rate) / n);
+  }
+  return { freq_hz: freq, amplitude, rate_hz: rate, resolution_hz: rate / n, segments: 1 };
+}
+
 /** Browser stand-in for a native save dialog: triggers a normal download. */
 function downloadBytes(bytes: Uint8Array, name: string, mime: string) {
   // Uint8Array is a valid BlobPart at runtime; TS's DOM lib is overly strict about its buffer type.
@@ -689,18 +707,32 @@ export const mockBackend: Backend = {
     return { count: n, mean: m, std: Math.sqrt(series.v.reduce((s, v) => s + (v - m) ** 2, 0) / Math.max(1, n - 1)), min, max, peak_to_peak: max - min, rate_hz: (n - 1) / (series.t[n - 1] - series.t[0] || 1) };
   },
   async computeSpectrum(series) {
-    need(series.v.length >= 32, "not enough samples for a spectrum", "invalid");
-    const n = Math.min(256, 2 ** Math.floor(Math.log2(series.v.length)));
-    const v = series.v.slice(-n), rate = (n - 1) / (series.t[series.t.length - 1] - series.t[series.t.length - n]);
-    const m = v.reduce((s, x) => s + x, 0) / n;
-    const amplitude: number[] = [], freq: number[] = [];
-    for (let k = 0; k <= n / 2; k++) {
-      let re = 0, im = 0;
-      for (let i = 0; i < n; i++) { const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n); re += (v[i] - m) * w * Math.cos((2 * Math.PI * k * i) / n); im -= (v[i] - m) * w * Math.sin((2 * Math.PI * k * i) / n); }
-      amplitude.push((2 * Math.hypot(re, im)) / (n / 2));
-      freq.push((k * rate) / n);
+    return spectrumOf(series);
+  },
+  async computeSpectrogram(series, slices) {
+    if (slices === 0 || series.t.length === 0) return null;
+    const t0 = series.t[0], t1 = series.t[series.t.length - 1];
+    if (!(t1 > t0)) return null;
+    const step = (t1 - t0) / slices;
+    const times: number[] = [], matrix: number[][] = [];
+    let freq: number[] = [];
+    for (let i = 0; i < slices; i++) {
+      const a = t0 + i * step, b = t0 + (i + 1) * step;
+      const start = series.t.findIndex((t) => t >= a);
+      if (start === -1) continue;
+      let end = series.t.findIndex((t) => t > b);
+      if (end === -1) end = series.t.length;
+      if (end - start < 16) continue;
+      try {
+        const spectrum = spectrumOf({ t: series.t.slice(start, end), v: series.v.slice(start, end) });
+        if (freq.length === 0) freq = spectrum.freq_hz;
+        times.push((a + b) / 2 - t0);
+        matrix.push(spectrum.amplitude);
+      } catch {
+        // too few samples in this slice: skip it, as the real backend does.
+      }
     }
-    return { freq_hz: freq, amplitude, rate_hz: rate, resolution_hz: rate / n, segments: 1 };
+    return matrix.length === 0 ? null : { times, freq_hz: freq, matrix };
   },
   async computeCurve(throttle, thrust, torque, events) {
     const meanIn = (s: Series, a: number, b: number) => { const v = s.v.filter((_, i) => s.t[i] >= a && s.t[i] <= b); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : NaN; };

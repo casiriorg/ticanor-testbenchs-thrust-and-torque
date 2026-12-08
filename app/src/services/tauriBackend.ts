@@ -33,7 +33,15 @@ export const tauriBackend: Backend = {
       } catch (e) {
         console.error("onCloseRequested guard threw, closing anyway:", e);
       }
-      if (!allow) event.preventDefault();
+      if (!allow) {
+        event.preventDefault();
+        return;
+      }
+      // Tauri v2: simply not calling preventDefault() here does not close the window by
+      // itself (unlike v1); Window::close() would just re-emit this same close-requested
+      // event instead of closing, so this calls destroy(), the one path that bypasses the
+      // close-requested flow entirely, to actually end the process.
+      await getCurrentWindow().destroy();
     });
   },
   async pickFolder() {
@@ -73,7 +81,7 @@ export const tauriBackend: Backend = {
   setGlobalParam: (name, value) => invoke("set_global_param", { name, value }),
   saveDeviceConfig: () => invoke("save_device_config"),
   loadDeviceDefaults: () => invoke("load_device_defaults"),
-  applyLoadCellProfile: (channel, profileId, torqueArmMm) => invoke("apply_load_cell_profile", { channel, profileId, torqueArmMm }),
+  applyLoadCellProfile: (channel, profileId, capacityKg, torqueArmMm) => invoke("apply_load_cell_profile", { channel, profileId, capacityKg, torqueArmMm }),
   captureCalibrationPoint: (channel, kind, massG) => invoke("capture_calibration_point", { channel, kind, massG }),
   fitCalibration: (points) => invoke("fit_calibration", { points }),
   applyCalibration: (channel, points) => invoke("apply_calibration", { channel, points }),
@@ -86,6 +94,7 @@ export const tauriBackend: Backend = {
 
   computeStats: (series) => invoke("compute_stats", { series }),
   computeSpectrum: (series, segmentLen) => invoke("compute_spectrum", { series, segmentLen: segmentLen ?? null }),
+  computeSpectrogram: (series, slices, segmentLen) => invoke("compute_spectrogram", { series, slices, segmentLen: segmentLen ?? null }),
   computeCurve: (throttle, thrust, torque, events) => invoke("compute_curve", { throttle, thrust, torque, events }),
 
   getSettings: () => invoke("get_settings"),

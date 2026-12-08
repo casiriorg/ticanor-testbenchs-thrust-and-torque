@@ -93,6 +93,36 @@ pub struct Crosstalk {
     pub enabled: bool,
 }
 
+/// The load cell type and rated capacity assigned to one channel from the
+/// Device view, used to show that cell's maximum line in the monitor and to
+/// derive a nominal scale before a real calibration. Accepts the pre-1.4
+/// shape (a bare profile id string) on read, so upgrading does not discard
+/// the rest of a saved `settings.json`; the capacity is unknown in that case
+/// (0.0, no "cell max" line) until the operator reapplies a profile.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ChannelLoadCell {
+    pub profile_id: String,
+    pub capacity_kg: f64,
+}
+
+impl<'de> Deserialize<'de> for ChannelLoadCell {
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Repr {
+            Legacy(String),
+            Full { profile_id: String, capacity_kg: f64 },
+        }
+        Ok(match Repr::deserialize(deserializer)? {
+            Repr::Legacy(profile_id) => ChannelLoadCell { profile_id, capacity_kg: 0.0 },
+            Repr::Full { profile_id, capacity_kg } => ChannelLoadCell { profile_id, capacity_kg },
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AppSettings {
     pub language: String,
@@ -111,10 +141,9 @@ pub struct AppSettings {
     pub tare_max_age_min: u32,
     /// Display/CSV name overrides keyed by channel id (as a string).
     pub channel_names: BTreeMap<String, String>,
-    /// Load cell profile id applied to each channel (channel id as a
-    /// string), used to show that profile's `safe_max_kgf` in the monitor.
-    /// Set when the operator applies a profile from the Device view.
-    pub channel_load_cell: BTreeMap<String, String>,
+    /// Load cell type and capacity applied to each channel (channel id as a
+    /// string). Set when the operator applies a profile from the Device view.
+    pub channel_load_cell: BTreeMap<String, ChannelLoadCell>,
     /// Non-linearity (% of span) from each channel's last base calibration
     /// (channel id as a string), set by `apply_calibration`. Used as a
     /// floor for the one-point check's tolerance.

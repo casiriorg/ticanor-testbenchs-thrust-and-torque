@@ -3,5 +3,5 @@
 pub mod defaults;
 pub mod settings;
 
-pub use defaults::{defaults, Defaults, LoadCellProfile};
-pub use settings::{AppSettings, ColumnNaming, SafetyLimits, SettingsStore};
+pub use defaults::{defaults, Defaults, LoadCellProfile, LOAD_CELL_OVERLOAD_RATIO};
+pub use settings::{AppSettings, ChannelLoadCell, ColumnNaming, SafetyLimits, SettingsStore};

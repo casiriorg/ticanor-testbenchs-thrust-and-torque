@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { AlarmStack } from "./components/AlarmStack";
 import { DriverDialog } from "./components/DriverDialog";
+import { DeviceIcon, LiveIcon, RecordingsIcon, SettingsIcon } from "./components/Icons";
 import { SafetyBar } from "./components/SafetyBar";
 import { useBench } from "./stores/benchStore";
 import { DeviceView } from "./views/DeviceView";
@@ -12,6 +13,7 @@ import { SettingsView } from "./views/SettingsView";
 
 const VIEWS = { live: LiveView, recordings: RecordingsView, device: DeviceView, settings: SettingsView } as const;
 type ViewName = keyof typeof VIEWS;
+const TAB_ICONS: Record<ViewName, (props: { className?: string }) => JSX.Element> = { live: LiveIcon, recordings: RecordingsIcon, device: DeviceIcon, settings: SettingsIcon };
 
 export function App() {
   const { t } = useTranslation();
@@ -31,9 +33,14 @@ export function App() {
     <div className="app">
       <SafetyBar />
       <nav className="tabs">
-        {(Object.keys(VIEWS) as ViewName[]).map((name) => (
-          <button key={name} id={`tab-${name}`} className={view === name ? "active" : ""} onClick={() => setView(name)}>{t(`nav.${name}`)}</button>
-        ))}
+        {(Object.keys(VIEWS) as ViewName[]).map((name) => {
+          const TabIcon = TAB_ICONS[name];
+          return (
+            <button key={name} id={`tab-${name}`} className={view === name ? "active" : ""} onClick={() => setView(name)}>
+              <TabIcon className="tab-icon" />{t(`nav.${name}`)}
+            </button>
+          );
+        })}
       </nav>
       <AlarmStack />
       <main><View /></main>

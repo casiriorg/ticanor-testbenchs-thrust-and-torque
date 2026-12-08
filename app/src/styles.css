@@ -70,8 +70,9 @@ main { flex: 1; overflow: auto; padding: 14px 16px 24px; }
 .estop:hover { filter: brightness(1.15); }
 
 .tabs { display: flex; gap: 2px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
-.tabs button { background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 9px 14px; color: var(--muted); }
+.tabs button { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 9px 14px; color: var(--muted); }
 .tabs button.active { color: var(--fg); border-bottom-color: var(--accent); }
+.tab-icon { flex: none; opacity: .85; }
 
 .alarms { display: grid; gap: 6px; padding: 0 16px; }
 .alarms:not(:empty) { padding-top: 10px; }
@@ -82,6 +83,9 @@ main { flex: 1; overflow: auto; padding: 14px 16px 24px; }
 
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.panel-head h3 { display: flex; align-items: center; gap: 6px; }
+.panel-danger { border-color: var(--danger); }
+.panel-danger h3 { color: var(--danger); }
 .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .stack.narrow { max-width: 860px; }
 .columns { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); margin-top: 14px; }
@@ -115,6 +119,17 @@ main { flex: 1; overflow: auto; padding: 14px 16px 24px; }
 }
 .chart-export-menu button { padding: 3px 8px; font-size: 11px; text-align: left; background: none; border: 0; border-radius: 4px; }
 .chart-export-menu button:hover { background: var(--panel); color: var(--accent); }
+
+/* Generic inline dropdown button (e.g. "Save CSV as"), as opposed to `.chart-export*`
+   which is absolutely positioned over a chart. */
+.dropdown { position: relative; display: inline-flex; }
+.dropdown-menu {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 10; display: grid; gap: 2px;
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 4px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .35); min-width: 160px;
+}
+.dropdown-menu button { padding: 5px 10px; font-size: 13px; text-align: left; background: none; border: 0; border-radius: 4px; white-space: nowrap; }
+.dropdown-menu button:hover:not(:disabled) { background: var(--panel); color: var(--accent); border-color: transparent; }
 .spectrum-modes { margin-bottom: 6px; }
 .spectrum-modes button { display: inline-flex; padding: 4px 7px; color: var(--muted); }
 .spectrum-modes button.active { color: var(--accent); border-color: var(--accent); }

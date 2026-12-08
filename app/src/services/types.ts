@@ -154,6 +154,14 @@ export interface Spectrum {
   segments: number;
 }
 
+export interface Spectrogram {
+  /** Slice centres, seconds since the series' first sample. */
+  times: number[];
+  freq_hz: number[];
+  /** `matrix[sliceIndex][freqIndex]`. */
+  matrix: number[][];
+}
+
 export interface CurvePoint {
   throttle: number;
   t0: number;
@@ -261,8 +269,8 @@ export interface AppSettings {
   calibration: { torque_arm_mm: number; force_ratio: number; capture_seconds: number; thrust_points_g: number[]; torque_points_g: number[] };
   tare_max_age_min: number;
   channel_names: Record<string, string>;
-  /** Load cell profile id applied to each channel (channel id as a string). */
-  channel_load_cell: Record<string, string>;
+  /** Load cell type and rated capacity applied to each channel (channel id as a string). */
+  channel_load_cell: Record<string, ChannelLoadCell>;
   /** Non-linearity (% of span) from each channel's last base calibration. */
   channel_nonlinearity_pct: Record<string, number>;
   /** One-point check tolerance, % of the applied reference value. */
@@ -283,13 +291,15 @@ export interface Crosstalk {
   enabled: boolean;
 }
 
+export interface ChannelLoadCell {
+  profile_id: string;
+  capacity_kg: number;
+}
+
 export interface LoadCellProfile {
   id: string;
   label: string;
-  capacity_kg: number;
   sensitivity_mv_v: number;
-  /** Highest load the cell is rated to survive, kgf; shown as the monitor's maximum line. */
-  safe_max_kgf: number;
 }
 
 export interface Reference {

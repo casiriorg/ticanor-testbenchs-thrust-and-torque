@@ -1,10 +1,13 @@
 // Unit conversion for display. Everything is stored and transmitted in SI
 // (newtons, newton metres); only the screen converts.
 
-import type { AppSettings, ChannelDescriptor, LoadCellProfile } from "../services/types";
+import type { AppSettings, ChannelDescriptor } from "../services/types";
 import { SENSOR } from "../services/types";
 
 export const STANDARD_GRAVITY = 9.80665;
+/** Manufacturer overload margin applied to a cell's rated capacity to get its survivable
+ * maximum. Mirrors `LOAD_CELL_OVERLOAD_RATIO` in `crates/tb-core/src/config/defaults.rs`. */
+export const LOAD_CELL_OVERLOAD_RATIO = 1.05;
 
 export function forceUnitLabel(unit: AppSettings["units"]["force"]): string {
   return { gf: "gf", kgf: "kgf", n: "N" }[unit];
@@ -43,17 +46,32 @@ export function channelDisplay(sensorType: number, units: AppSettings["units"]):
 /**
  * Configured limits for a load cell channel, in SI (N, or N·m for torque).
  * `safety` is the operator-configured cut-off (Settings > safety); `cellMax`
- * is the assigned load cell profile's rated overload ceiling. Either can be
- * `null` when not configured/assigned.
+ * is the assigned cell's rated overload ceiling. Either can be `null` when
+ * not configured/assigned.
  */
-export function channelLimitsSI(channel: ChannelDescriptor, settings: AppSettings, profiles: LoadCellProfile[]): { safety: number | null; cellMax: number | null } {
+export function channelLimitsSI(channel: ChannelDescriptor, settings: AppSettings): { safety: number | null; cellMax: number | null } {
   if (channel.sensor_type > 3) return { safety: null, cellMax: null };
   const isTorque = channel.sensor_type === SENSOR.torque;
   const safety = isTorque ? settings.safety.max_torque_nm : settings.safety.max_thrust_n;
-  const profile = profiles.find((p) => p.id === settings.channel_load_cell[String(channel.id)]);
-  if (!profile) return { safety, cellMax: null };
-  const forceN = profile.safe_max_kgf * settings.gravity;
+  const assigned = settings.channel_load_cell[String(channel.id)];
+  if (!assigned || assigned.capacity_kg <= 0) return { safety, cellMax: null };
+  const forceN = assigned.capacity_kg * LOAD_CELL_OVERLOAD_RATIO * settings.gravity;
   return { safety, cellMax: isTorque ? forceN * (settings.calibration.torque_arm_mm / 1000) : forceN };
+}
+
+const CHANNEL_NAME_OVERRIDES: Record<string, string> = { rpm: "RPM", ir_level: "IR level", thrott2: "Throttle 2" };
+
+/**
+ * Display label for a raw firmware channel name (`ChannelDescriptor.name`),
+ * e.g. "acc1_x" (MPU6050 unit 1, X axis) becomes "Accel. 1 X" instead of the
+ * naive "Acc1_x" a plain capitalised first letter would give.
+ */
+export function prettyChannelName(raw: string): string {
+  const accel = /^acc(\d+)_([xyz])$/i.exec(raw);
+  if (accel) return `Accel. ${accel[1]} ${accel[2].toUpperCase()}`;
+  const override = CHANNEL_NAME_OVERRIDES[raw.toLowerCase()];
+  if (override) return override;
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
 }
 
 export function formatDuration(seconds: number): string {
