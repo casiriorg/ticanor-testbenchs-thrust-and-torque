@@ -1,6 +1,7 @@
 // Unit conversion for display. Everything is stored and transmitted in SI
 // (newtons, newton metres); only the screen converts.
 
+import i18n from "../i18n";
 import type { AppSettings, ChannelDescriptor } from "../services/types";
 import { SENSOR } from "../services/types";
 
@@ -59,14 +60,23 @@ export function channelLimitsSI(channel: ChannelDescriptor, settings: AppSetting
   return { safety, cellMax: isTorque ? forceN * (settings.calibration.torque_arm_mm / 1000) : forceN };
 }
 
+// Channel keys with an existing translation elsewhere in the app (reused rather than
+// duplicated). Anything not listed here (rpm, ir_level, thrott2, the accel axes) has no
+// natural word to translate in every language, so it keeps a plain English label instead
+// of forcing one.
+const CHANNEL_NAME_KEYS: Record<string, string> = { thrust: "lib.thrust", torque: "lib.torque", throttle: "lib.throttle" };
 const CHANNEL_NAME_OVERRIDES: Record<string, string> = { rpm: "RPM", ir_level: "IR level", thrott2: "Throttle 2" };
 
 /**
- * Display label for a raw firmware channel name (`ChannelDescriptor.name`),
- * e.g. "acc1_x" (MPU6050 unit 1, X axis) becomes "Accel. 1 X" instead of the
- * naive "Acc1_x" a plain capitalised first letter would give.
+ * Display label for a raw firmware channel name (`ChannelDescriptor.name`), localised to
+ * the active language where a translation exists (e.g. "thrust" becomes "Empuje" in
+ * Spanish). Otherwise falls back to a readable label: "acc1_x" (MPU6050 unit 1, X axis)
+ * becomes "Accel. 1 X" instead of the naive "Acc1_x" a plain capitalised first letter
+ * would give.
  */
 export function prettyChannelName(raw: string): string {
+  const key = CHANNEL_NAME_KEYS[raw.toLowerCase()];
+  if (key) return i18n.t(key);
   const accel = /^acc(\d+)_([xyz])$/i.exec(raw);
   if (accel) return `Accel. ${accel[1]} ${accel[2].toUpperCase()}`;
   const override = CHANNEL_NAME_OVERRIDES[raw.toLowerCase()];

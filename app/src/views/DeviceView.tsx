@@ -8,6 +8,7 @@ import { api } from "../services/backend";
 import type { AppSettings, CalFit, ChannelDescriptor } from "../services/types";
 import { CHANNEL_FIELD, SENSOR } from "../services/types";
 import { useBench } from "../stores/benchStore";
+import { prettyChannelName } from "../utils/units";
 
 /** Board settings shown in the form, in display order. Percent fields are stored as 0..10000. */
 const GLOBAL_FIELDS: { name: string; percent?: boolean; choices?: { value: number; key: string }[]; rateOptions?: boolean; info?: string }[] = [
@@ -59,7 +60,7 @@ function ChannelRow({ channel }: { channel: ChannelDescriptor }) {
 
   return (
     <tr>
-      <td><strong>{channel.name}</strong></td>
+      <td><strong>{prettyChannelName(channel.name)}</strong></td>
       <td><input type="checkbox" aria-label={t("device.enabled")} checked={channel.enabled} onChange={(e) => set(CHANNEL_FIELD.enabled, e.target.checked ? 1 : 0)} /></td>
       <td>
         <select aria-label={t("device.gain")} value={channel.gain} onChange={(e) => set(CHANNEL_FIELD.gain, Number(e.target.value))}>
@@ -254,7 +255,7 @@ function Calibration({ channels }: { channels: ChannelDescriptor[] }) {
   return (
     <>
       <div className="form-grid">
-        <SelectField id="cal-channel" label={t("device.calChannel")} value={channelId} options={cells.map((c) => ({ value: c.id, label: c.name }))} onChange={(v) => v && selectChannel(v)} />
+        <SelectField id="cal-channel" label={t("device.calChannel")} value={channelId} options={cells.map((c) => ({ value: c.id, label: prettyChannelName(c.name) }))} onChange={(v) => v && selectChannel(v)} />
         {kind === "torque"
           ? <NumberField id="cal-arm" label={t("device.calArm")} value={settings.calibration.torque_arm_mm} onChange={(v) => v && geometry({ torque_arm_mm: v })} />
           : <NumberField id="cal-ratio" label={t("device.forceRatio")} value={settings.calibration.force_ratio} onChange={(v) => v && geometry({ force_ratio: v })} />}

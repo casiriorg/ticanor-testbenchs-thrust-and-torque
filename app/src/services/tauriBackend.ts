@@ -40,8 +40,15 @@ export const tauriBackend: Backend = {
       // Tauri v2: simply not calling preventDefault() here does not close the window by
       // itself (unlike v1); Window::close() would just re-emit this same close-requested
       // event instead of closing, so this calls destroy(), the one path that bypasses the
-      // close-requested flow entirely, to actually end the process.
-      await getCurrentWindow().destroy();
+      // close-requested flow entirely, to actually end the process. destroy() needs the
+      // core:window:allow-destroy permission (not part of core:window:default), granted in
+      // src-tauri/capabilities/default.json; without it this call rejects silently here and
+      // the window never closes.
+      try {
+        await getCurrentWindow().destroy();
+      } catch (e) {
+        console.error("destroy() failed, the window will not close:", e);
+      }
     });
   },
   async pickFolder() {
