@@ -119,6 +119,12 @@ set the pulse limits in Device, or recalibrate the ESC (`docs/pending/esc-calibr
 
 ## USB
 
-The Nano's CH340 needs its driver on Windows. The application finds the board by USB id (`defaults.json`,
-`usb_ids`) and confirms it with a handshake. Use a short, good cable with ferrites and keep it away from the motor
-wires. A full-speed USB isolator (ADuM3160 class) between PC and Nano is recommended when the PC is on mains power.
+The Nano's CH340 (or CH340C) needs its driver on Windows. The application finds the board by USB id
+(`defaults.json`, `usb_ids`) and confirms it with a handshake. Use a short, good cable with ferrites and keep it
+away from the motor wires. A full-speed USB isolator (ADuM3160 class) between PC and Nano is recommended when the
+PC is on mains power.
+
+**Known driver issue:** the Windows CH340/CH340C driver (`CH341S64.SYS`) has a documented bug that can crash
+Windows itself (bugcheck `0xD1`, `DRIVER_IRQL_NOT_LESS_OR_EQUAL`) under sustained serial traffic, which looks like
+the whole computer restarting rather than the application failing. See "Troubleshooting" in the root
+[`README.md`](../README.md) for how to confirm and fix it.

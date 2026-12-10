@@ -21,7 +21,7 @@ module.exports = (h) => {
     ['Paro físico', 'Hongo de 22 mm con dos contactos NC, uno en serie con la señal de cada ESC ({sec:paro-fisico})'],
     ['Alimentación del motor', 'Batería LiPo de hasta 6S (límite del PM03D), con corte físico y fusible'],
     ['Material de piezas impresas', 'ASA (acrilonitrilo estireno acrilato)'],
-    ['Software de PC', 'Ticanor Testbench v1.3 (Tauri 2, Rust, React) para Windows; compatible con Linux'],
+    ['Software de PC', 'Ticanor Testbench v1.3.1 (Tauri 2, Rust, React) para Windows; compatible con Linux'],
     ['Análisis fuera de línea', 'Paquete de Python *thrustbench_analysis* y cuadernos Jupyter'],
   ], [3000, 6360]);
   h.H2('Cadena de medición y resolución', 'cadena-medicion');
@@ -174,7 +174,7 @@ module.exports = (h) => {
   h.P('El núcleo *tb-core* está organizado en capas donde las inferiores nunca dependen de las superiores (Figura {fig:capas}). *services::bench* es el único punto de entrada que usa la interfaz: ejecuta un ciclo a 50 Hz que busca y conecta la placa, procesa muestras, aplica el supervisor de seguridad, alimenta el grabador, reproduce perfiles de acelerador y publica eventos. El paro de emergencia usa un canal dedicado que no espera por ninguna cola ni bloqueo. Las formas de mandar el ESC se abstraen con la interfaz *ThrottleDriver*, que tiene dos implementaciones: PWM desde la placa, con una o dos salidas, y modo manual, en el que la aplicación solo mide y graba. El modo por controladora de vuelo de las versiones anteriores se retiró en la versión 1.3.');
   h.Fig('capas', 'dg_capas.png', 'Organización en capas del núcleo *tb-core*, la capa Tauri y la interfaz.', 0.85);
   h.H2('Interfaz de usuario', 'interfaz');
-  h.P('La interfaz tiene cuatro vistas: «Monitor», «Grabaciones», «Dispositivo» y «Ajustes». La barra superior muestra siempre el estado de conexión, el modo de acelerador, el estado del actuador y el botón «PARO», que nunca se deshabilita, no pide confirmación y queda por encima de cualquier diálogo; la barra espaciadora tiene el mismo efecto (Ctrl+Espacio mientras se escribe en un campo). La interfaz está disponible en inglés y español, con tema claro (por defecto) u oscuro. La vista «Monitor» incluye además el panel «Perfil de prueba» ({sec:perfiles}) y, en cada tarjeta de celda, la función «Verificar punto» ({sec:verif-rapida}). La Figura {fig:ui-real} muestra la aplicación conectada a la placa real en modo manual.');
+  h.P('La interfaz tiene cuatro vistas: «Monitor», «Grabaciones», «Dispositivo» y «Ajustes». La barra superior muestra siempre el estado de conexión, el modo de acelerador, el estado del actuador y el botón «PARO», que nunca se deshabilita, no pide confirmación y queda por encima de cualquier diálogo; la barra espaciadora tiene el mismo efecto (Ctrl+Espacio mientras se escribe en un campo). La interfaz está disponible en inglés y español, con tema claro (por defecto) u oscuro. La vista «Monitor» incluye además el panel «Perfil de prueba» ({sec:perfiles}), en cada tarjeta de celda la función «Verificar punto» ({sec:verif-rapida}) y, para cada celda de carga y cada eje del acelerómetro, su espectro en vivo (línea o mapa de calor tiempo-frecuencia), sin necesidad de grabar. La Figura {fig:ui-real} muestra la aplicación conectada a la placa real en modo manual.');
   h.Fig('ui-real', 'ui_monitor_real.png', 'Vista «Monitor» conectada a la placa real en modo manual, con las celdas en valores nominales.', 0.6);
   h.P('Al conectar por primera vez se elige el **modo de acelerador**: «Placa de adquisición (PWM)», en el que la aplicación genera la señal de los ESC con el mismo reloj de las mediciones, o «Manual», en el que el ESC se maneja con otro equipo y la aplicación solo mide y graba (Figura {fig:ui-dialogs}, izquierda). Armar siempre pasa por un diálogo cuya casilla de confirmación empieza desmarcada y que muestra los límites activos, las advertencias de tara o calibración y la regla del paro físico (Figura {fig:ui-dialogs}, derecha).', { anchor: 'def-modo', title: 'Modo de acelerador' });
   h.Fig('ui-dialogs', 'ui_dialogs.png', 'Diálogos de seguridad: selección del modo de acelerador (izquierda) y armado con límites activos y advertencia de celdas sin calibrar (derecha).', 1.0);
@@ -187,9 +187,9 @@ module.exports = (h) => {
     ['*session.json*', 'Identificador, inicio, duración, estado (completa o recuperada), número de filas, descriptores de canal con la calibración vigente, coeficientes de diafonía y si se aplicó su corrección, modo de acelerador, gravedad usada, versión de la aplicación, el perfil ejecutado completo y los eventos (taras, verificaciones de un punto, paros con su causa, alarmas, inicio de cada segmento y ventanas de medición).'],
     ['*setup.json*', 'Montaje del ensayo: motor (marca, modelo, KV, estator, polos, masa, tipo, estado), hélice (marca, modelo, diámetro, paso, palas, material, sentido), ESC, batería y condiciones (operador, temperatura, altitud, notas).'],
   ], [1800, 7560]);
-  h.H2('Estructura del repositorio y cambios hasta la versión 1.3', 'repositorio');
+  h.H2('Estructura del repositorio y cambios hasta la versión 1.3.1', 'repositorio');
   h.P('El repositorio [@repo] se organiza en *firmware/* (firmware y su compilación para PC usada en pruebas), *app/* (núcleo, capa Tauri e interfaz), *analysis/* (paquete y cuadernos de Python), *hardware/* (modelo CAD y piezas imprimibles) y *docs/* (protocolo, arquitectura, seguridad, calibración, hardware, listado de elementos, ensamblaje, gestión de cables, este manual, especificaciones pendientes y registro de cambios). La Tabla {tab:cambios} resume los cambios desde la base inicial; el detalle de cada uno está en *docs/changelog/*.');
-  h.Tab('cambios', 'Cambios hasta la versión 1.3 (docs/changelog)', ['Versión', 'Cambio', 'Descripción'], [
+  h.Tab('cambios', 'Cambios hasta la versión 1.3.1 (docs/changelog)', ['Versión', 'Cambio', 'Descripción'], [
     ['0.1.0', 'Vista «Monitor» y límites', 'Renombre de la vista en vivo; líneas de referencia del límite de seguridad y del máximo de la celda en lecturas y gráficas.'],
     ['0.1.0', 'Exportación y espectrograma', 'Gráficas en PNG, JPEG y BMP; mapa de calor tiempo frecuencia; informe PDF y CSV por grabación; CSV de varias grabaciones.'],
     ['0.1.0', 'Publicación', 'Nombre Ticanor Testbench, licencia MIT, auditoría de licencias de terceros, instaladores de Windows e integración continua.'],
@@ -200,5 +200,6 @@ module.exports = (h) => {
     ['1.3', 'Actuación', 'Segunda salida de ESC en D10; perfiles de prueba con transiciones suavizadas, pausas y rampas, con editor y panel en «Monitor»; se retira el modo por controladora de vuelo.'],
     ['1.3', 'Calibración y datos', 'Verificación de un punto; medición y corrección opcional de la diafonía; exportación e importación con el formato de columnas de Tyto Robotics.'],
     ['1.3', 'Documentación', 'Esquemático, listado de elementos, gestión de cables, jaula, lista de validación y este manual en la versión 1.3.'],
+    ['1.3.1', 'Interfaz', 'Capacidad de celda como valor numérico en vez de una lista fija de perfiles; espectro en vivo automático de cada celda y eje del acelerómetro en «Monitor»; mapa de calor tiempo-frecuencia calculado en una sola consulta; nombres de canal traducidos; corrección del cierre de la ventana en Windows.'],
   ], [1000, 2400, 5960]);
 };

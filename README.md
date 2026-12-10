@@ -3,7 +3,7 @@
 Test bench for drone motors and propellers: an Arduino Nano firmware that reads two load cells (thrust and torque),
 an accelerometer, an infrared RPM sensor and a PM03D power module (voltage and current), and drives one or two ESCs;
 and a desktop application that shows, records, replays, compares and exports the data, and runs eased throttle test
-profiles. Version 1.3: application, firmware and manual share this number.
+profiles. Version 1.3.1: application, firmware and manual share this number.
 
 ```
 firmware/   Arduino Nano firmware (.ino + modules) and a PC build of it for tests
@@ -151,6 +151,27 @@ TB_HOST_SIM=/tmp/tb_host_sim cargo test -p tb-core --test firmware_sim
 
 Analysis notebooks: see `analysis/README.md`.
 
+## Troubleshooting
+
+**The whole computer restarts (not just the application) after the board has been connected and streaming for a
+while.** This is not the application leaking memory: it is a known bug in the Windows CH340/CH340C USB-serial
+driver (`CH341S64.SYS`, used by the Nano's USB chip), which crashes Windows itself with bugcheck `0xD1`
+(`DRIVER_IRQL_NOT_LESS_OR_EQUAL`) under sustained serial traffic, not something the application can cause or fix
+from user space. Driver version 3.9.x is the one most often reported with this bug.
+
+To confirm it on your machine, open Event Viewer → Windows Logs → System and look for a "BugCheck" event from
+`Microsoft-Windows-WER-SystemErrorReporting` naming `CH341S64.SYS`. If found:
+
+1. Check the installed driver version: Device Manager → Ports (COM & LPT) → the CH340 device → Properties →
+   Driver → Driver Details. If it is 3.9.x, roll it back to an older build (3.5, or anything 2019-dated) rather
+   than updating further; WCH's own download page serves the latest version, which is the one implicated.
+   - [SparkFun: How to Install CH340 Drivers](https://learn.sparkfun.com/tutorials/how-to-install-ch340-drivers/all#drivers-if-you-need-them)
+     (has links to older driver packages)
+   - [WCH's CH341SER download](https://www.wch-ic.com/downloads/CH341SER_ZIP.html) (the vendor's page; check the
+     version it currently serves before installing)
+2. Also worth doing regardless of version: Device Manager → the CH340 device → Properties → Power Management →
+   uncheck "Allow the computer to turn off this device to save power" (do the same for the USB Root Hub it is on).
+
 ## Where things are
 
 | I want to... | Look at |
@@ -166,6 +187,7 @@ Analysis notebooks: see `analysis/README.md`.
 | build the bench | `docs/assembly.md`, `hardware/cad/` |
 | read the full manual (Spanish) | `docs/manual/` |
 | regenerate a figure | `docs/images/src/README.md` |
+| the computer restarts while the bench runs (not just the app) | Troubleshooting above |
 
 Recordings are saved to `Documents/ThrustBench/<date>_<time>_<motor>_<propeller>/` as `data.csv`,
 `session.json` and `setup.json`. The folder can be changed in Settings.
