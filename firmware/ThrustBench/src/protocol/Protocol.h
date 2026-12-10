@@ -11,7 +11,11 @@
 namespace tb {
 namespace proto {
 
-constexpr uint8_t kVersion = 1;
+// Bumped to 2 for v1.3: Status grew a second throttle channel, the estop
+// cause and the power-monitor readings, which is an incompatible layout
+// change. The app refuses to connect to a device reporting a different
+// version instead of guessing at the frame layout.
+constexpr uint8_t kVersion = 2;
 
 // A frame body is: type(1) seq(1) payload(0..kMaxPayload) crc16(2).
 // It is COBS encoded and terminated by a single 0x00 byte.
@@ -33,9 +37,10 @@ enum class Cmd : uint8_t {
   Heartbeat = 0x10,     // keeps the actuator watchdog alive
   Arm = 0x11,           // payload: magic(u16) == kArmMagic
   Disarm = 0x12,
-  SetThrottle = 0x13,   // payload: throttle(u16), 0..kThrottleFull
+  SetThrottle = 0x13,   // payload: throttle(u16), 0..kThrottleFull, optional index(u8), 0 = ESC1 (default)
   EStop = 0x14,         // latched; never rejected
   ClearEStop = 0x15,    // payload: magic(u16) == kArmMagic
+  Beep = 0x16,          // payload: count(u8) onMs(u16) offMs(u16); no-op with BuzzerPin == 255
 };
 
 // Device -> host messages.
@@ -70,6 +75,7 @@ enum class SensorType : uint8_t {
   Voltage = 0x20,
   Current = 0x21,
   Rpm = 0x30,
+  IrLevel = 0x31,  // raw analog level of the infrared RPM pickup, diagnostic only
   ThrottleCommand = 0x40,
 };
 
@@ -115,6 +121,29 @@ enum class GlobalField : uint8_t {
   RateSps = 8,         // u32: 10 or 80 (informational when RatePin == 255)
   DisarmedOutput = 9,  // u32: 0 = minimum pulse, 1 = no signal
   DeviceUid = 10,      // u32: read only
+  CurrentMaxMa = 11,       // u32: over-current trip level in mA, 0 = off
+  CurrentTripMs = 12,      // u32: time above CurrentMaxMa before tripping
+  VoltageMinMv = 13,       // u32: under-voltage trip level in mV, 0 = off
+  BuzzerPin = 14,          // u32: free digital pin, 255 = none
+  EStopSensePin = 15,      // u32: free digital pin, 255 = none
+  EStopSenseActive = 16,   // u32: 0 or 1, level that means "loop open"
+  PmI2cAddr = 17,          // u32: 0 (auto scan) or 0x40..0x4F
+  PmShuntMicroOhm = 18,    // u32: PM03D shunt resistance, in micro-ohms
+  RpmPulsesPerRev = 19,    // u32: reflective marks per revolution, 1..20
+  RpmMinPeriodUs = 20,     // u32: shortest valid pulse period (debounce)
+  IrDiagnosticEnabled = 21,  // u32: 0 or 1, streams the raw A3 level
+  Accel1Enabled = 22,      // u32: 0 or 1, MPU6050 on J5 (0x68)
+  Accel2Enabled = 23,      // u32: 0 or 1, MPU6050 on J6 (0x69)
+};
+
+// Latched emergency stop cause, reported in Status.
+enum class EstopCause : uint8_t {
+  None = 0,
+  Command = 1,
+  OverCurrent = 2,
+  UnderVoltage = 3,
+  StopLoop = 4,
+  PmLost = 5,
 };
 
 enum class ActuatorState : uint8_t {
@@ -129,10 +158,13 @@ constexpr uint8_t kStatusStreaming = 0x01;
 constexpr uint8_t kStatusConfigDirty = 0x02;   // RAM differs from EEPROM
 constexpr uint8_t kStatusDefaultsLoaded = 0x04;  // EEPROM was empty/corrupt at boot
 constexpr uint8_t kStatusTxOverflow = 0x08;    // data frames were dropped
+constexpr uint8_t kStatusPmPresent = 0x10;     // PM03D answers on the I2C bus
+constexpr uint8_t kStatusEStopLoopOpen = 0x20;  // stop-loop sense input reads "open"
 
 // Capability bits reported in Info.
 constexpr uint16_t kCapPwmActuator = 0x0001;
 constexpr uint16_t kCapRatePin = 0x0002;
+constexpr uint16_t kCapPwm2 = 0x0004;  // second ESC output (D10) wired and available
 
 constexpr uint16_t kArmMagic = 0xA55A;
 constexpr uint16_t kThrottleFull = 10000;  // 100.00 %

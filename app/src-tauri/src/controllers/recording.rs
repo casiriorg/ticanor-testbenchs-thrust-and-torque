@@ -1,4 +1,6 @@
 use tauri::State;
+use tb_core::analysis::curves::CurvePoint;
+use tb_core::analysis::tyto::{self, TytoVariant};
 use tb_core::recording::recorder::SessionMeta;
 use tb_core::recording::{self, RecordingData, RecordingSummary, TestSetup};
 use tb_core::services::bench::RecordingStatus;
@@ -35,4 +37,27 @@ pub fn export_recording_csv(state: State<'_, AppState>, id: String, dest: String
     let src = recording::data_file_path(&dir);
     std::fs::copy(&src, &dest)?;
     Ok(())
+}
+
+/// Writes one recording in the Tyto Robotics / RCbenchmark CSV layout, with
+/// a `<dest>_tyto_meta.txt` sidecar next to it. The device's own pulse
+/// limits are not recorded, so the firmware's compiled defaults (1000 to
+/// 2000 us) stand in for the "ESC signal" column.
+#[tauri::command(async)]
+pub fn export_tyto_csv(state: State<'_, AppState>, id: String, variant: TytoVariant, dest: String) -> CommandResult<()> {
+    let dir = recording::recording_dir(&state.bench.data_dir(), &id)?;
+    let data = recording::load_recording(&dir)?;
+    let decouple_coeffs = data.meta.crosstalk.enabled.then(|| (data.meta.crosstalk.c_tq, data.meta.crosstalk.c_qt));
+    let csv = tyto::export_tyto(&data, variant, decouple_coeffs, 1000.0, 2000.0);
+    std::fs::write(&dest, csv)?;
+    let meta_path = format!("{}_tyto_meta.txt", dest.strip_suffix(".csv").unwrap_or(&dest));
+    std::fs::write(meta_path, tyto::tyto_meta(&data))?;
+    Ok(())
+}
+
+/// Parses an RCbenchmark-style CSV already read from disk by the frontend,
+/// for the Comparison view's "Add external CSV...".
+#[tauri::command(async)]
+pub fn import_rcbenchmark_csv(content: String) -> CommandResult<Vec<CurvePoint>> {
+    Ok(tyto::read_rcbenchmark_csv(&content)?)
 }

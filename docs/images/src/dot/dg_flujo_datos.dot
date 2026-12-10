@@ -1,0 +1,14 @@
+digraph G { rankdir=TB; graph [fontname="Liberation Sans", fontsize=13, bgcolor="white", pad=0.25, nodesep=0.35, ranksep=0.45];
+ node [fontname="Liberation Sans", fontsize=12, shape=box, style="rounded,filled", fillcolor="white", color="#444444", penwidth=1.2, margin="0.15,0.07"];
+ edge [fontname="Liberation Sans", fontsize=10.5, color="#555555", arrowsize=0.7];
+ ranksep=0.35;
+ subgraph cluster_fw { label="Firmware (Arduino Nano)"; style="rounded,filled"; fillcolor="#f2f2f2"; color="#999999";
+   hx [label="HX711 listo (DOUT bajo)"]; lcs [label="LoadCellSensor::poll()\nlectura no bloqueante 24 bit"]; fw [label="FrameWriter: trama Data\n(timeUs, canal, raw) + CRC16 + COBS"]; }
+ subgraph cluster_core { label="Núcleo tb-core (PC)"; style="rounded,filled"; fillcolor="#f2f2f2"; color="#999999";
+   tr [label="SerialTransport\n(lectura de bytes)"]; ses [label="Hilo de sesión: decodifica,\ndesenrolla el tiempo, aplica\nvalor = (raw − offset) / scale"]; tick [label="Bench tick 50 Hz: seguridad,\nperfiles, cola del grabador"]; rec [label="Hilo grabador\ndata.csv.partial → data.csv"]; }
+ subgraph cluster_ui { label="Interfaz"; style="rounded,filled"; fillcolor="#f2f2f2"; color="#999999";
+   lb [label="liveBuffer\n(fuera del estado React)"]; ch [label="Gráficas Monitor"]; }
+ files [label="Carpeta de grabación\ndata.csv, session.json, setup.json", shape=folder];
+ an [label="Grabaciones (app) y\nnotebooks Python"];
+ hx -> lcs -> fw; fw -> tr [label="USB 500 kBd"]; tr -> ses -> tick; tick -> lb [label="evento samples"]; lb -> ch; tick -> rec; rec -> files; files -> an;
+}

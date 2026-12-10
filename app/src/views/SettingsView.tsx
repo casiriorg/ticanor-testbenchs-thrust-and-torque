@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { NumberField, Section, SelectField } from "../components/Fields";
+import { CalibrationIcon, SettingsIcon, WarningIcon } from "../components/Icons";
 import { languages } from "../i18n";
 import { api, isDesktop } from "../services/backend";
 import type { AppSettings } from "../services/types";
@@ -33,7 +34,7 @@ export function SettingsView() {
 
   return (
     <div className="stack narrow">
-      <Section title={t("settings.general")}>
+      <Section title={t("settings.general")} icon={<SettingsIcon />}>
         <div className="form-grid">
           <SelectField id="s-language" label={t("settings.language")} value={draft.language} options={languages.map((l) => ({ value: l.code as string, label: l.label }))} onChange={(v) => v && void changeLanguage(v)} />
           <SelectField
@@ -63,7 +64,7 @@ export function SettingsView() {
         </div>
       </Section>
 
-      <Section title={t("settings.safety")} info={t("settings.safetyInfo")}>
+      <Section title={t("settings.safety")} info={t("settings.safetyInfo")} icon={<WarningIcon />} danger>
         <div className="form-grid">
           <NumberField id="s-maxthr" label={t("settings.maxThrottle")} value={Math.round(draft.safety.max_throttle * 1000) / 10} onChange={(v) => v !== null && safety({ max_throttle: v / 100 })} />
           <NumberField id="s-rise" label={t("settings.maxRise")} value={Math.round(draft.safety.max_rise_per_s * 1000) / 10} onChange={(v) => v !== null && safety({ max_rise_per_s: v / 100 })} />
@@ -81,7 +82,7 @@ export function SettingsView() {
         </div>
       </Section>
 
-      <Section title={t("settings.calibration")}>
+      <Section title={t("settings.calibration")} icon={<CalibrationIcon />}>
         <div className="form-grid">
           <NumberField id="s-calarm" label={t("device.calArm")} value={draft.calibration.torque_arm_mm} onChange={(v) => v && edit({ calibration: { ...draft.calibration, torque_arm_mm: v } })} />
           <NumberField id="s-ratio" label={t("device.forceRatio")} value={draft.calibration.force_ratio} onChange={(v) => v && edit({ calibration: { ...draft.calibration, force_ratio: v } })} />

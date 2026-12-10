@@ -6,7 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 import { downloadDir, join } from "@tauri-apps/api/path";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
-import { writeFile } from "@tauri-apps/plugin-fs";
+import { readTextFile, writeFile } from "@tauri-apps/plugin-fs";
 
 import type { Backend } from "./backend";
 import type { BenchEvent } from "./types";
@@ -33,7 +33,22 @@ export const tauriBackend: Backend = {
       } catch (e) {
         console.error("onCloseRequested guard threw, closing anyway:", e);
       }
-      if (!allow) event.preventDefault();
+      if (!allow) {
+        event.preventDefault();
+        return;
+      }
+      // Tauri v2: simply not calling preventDefault() here does not close the window by
+      // itself (unlike v1); Window::close() would just re-emit this same close-requested
+      // event instead of closing, so this calls destroy(), the one path that bypasses the
+      // close-requested flow entirely, to actually end the process. destroy() needs the
+      // core:window:allow-destroy permission (not part of core:window:default), granted in
+      // src-tauri/capabilities/default.json; without it this call rejects silently here and
+      // the window never closes.
+      try {
+        await getCurrentWindow().destroy();
+      } catch (e) {
+        console.error("destroy() failed, the window will not close:", e);
+      }
     });
   },
   async pickFolder() {
@@ -55,12 +70,17 @@ export const tauriBackend: Backend = {
   arm: (confirmed) => invoke("arm", { confirmed }),
   disarm: () => invoke("disarm"),
   setThrottle: (fraction) => invoke("set_throttle", { fraction }),
+  setThrottle2: (fraction) => invoke("set_throttle2", { fraction }),
   estop: () => invoke("estop"),
   clearEstop: () => invoke("clear_estop"),
   uiAlive: () => invoke("ui_alive"),
   builtinProfiles: () => invoke("builtin_profiles"),
   runProfile: (profile) => invoke("run_profile", { profile }),
   abortProfile: () => invoke("abort_profile"),
+  validateProfile: (profile) => invoke("validate_profile", { profile }),
+  listProfiles: () => invoke("list_profiles"),
+  saveProfile: (profile) => invoke("save_profile", { profile }),
+  deleteProfile: (name) => invoke("delete_profile", { name }),
 
   tare: (channel) => invoke("tare", { channel }),
   setChannelParam: (channel, field, kind, value) => invoke("set_channel_param", { channel, field, kind, value }),
@@ -68,10 +88,11 @@ export const tauriBackend: Backend = {
   setGlobalParam: (name, value) => invoke("set_global_param", { name, value }),
   saveDeviceConfig: () => invoke("save_device_config"),
   loadDeviceDefaults: () => invoke("load_device_defaults"),
-  applyLoadCellProfile: (channel, profileId, torqueArmMm) => invoke("apply_load_cell_profile", { channel, profileId, torqueArmMm }),
+  applyLoadCellProfile: (channel, profileId, capacityKg, torqueArmMm) => invoke("apply_load_cell_profile", { channel, profileId, capacityKg, torqueArmMm }),
   captureCalibrationPoint: (channel, kind, massG) => invoke("capture_calibration_point", { channel, kind, massG }),
   fitCalibration: (points) => invoke("fit_calibration", { points }),
   applyCalibration: (channel, points) => invoke("apply_calibration", { channel, points }),
+  checkPoint: (channel, massG, geometry) => invoke("check_point", { channel, massG, geometry }),
 
   startRecording: (setup) => invoke("start_recording", { setup }),
   stopRecording: () => invoke("stop_recording"),
@@ -80,7 +101,8 @@ export const tauriBackend: Backend = {
 
   computeStats: (series) => invoke("compute_stats", { series }),
   computeSpectrum: (series, segmentLen) => invoke("compute_spectrum", { series, segmentLen: segmentLen ?? null }),
-  computeCurve: (throttle, thrust, torque) => invoke("compute_curve", { throttle, thrust, torque }),
+  computeSpectrogram: (series, slices, segmentLen) => invoke("compute_spectrogram", { series, slices, segmentLen: segmentLen ?? null }),
+  computeCurve: (throttle, thrust, torque, events) => invoke("compute_curve", { throttle, thrust, torque, events }),
 
   getSettings: () => invoke("get_settings"),
   updateSettings: (settings) => invoke("update_settings", { settings }),
@@ -105,5 +127,19 @@ export const tauriBackend: Backend = {
       await invoke("export_recording_csv", { id, dest: await join(folder, `${id}.csv`) });
     }
     return true;
+  },
+  async exportTytoCsv(id, variant, suggestedName) {
+    const path = await save({ defaultPath: await defaultSavePath(suggestedName), filters: [{ name: "CSV", extensions: ["csv"] }] });
+    if (!path) return false;
+    await invoke("export_tyto_csv", { id, variant, dest: path });
+    return true;
+  },
+  async importExternalCsv() {
+    const path = await open({ multiple: false, filters: [{ name: "CSV", extensions: ["csv"] }] });
+    if (typeof path !== "string") return null;
+    const content = await readTextFile(path);
+    const points = await invoke<import("./types").CurvePoint[]>("import_rcbenchmark_csv", { content });
+    const label = path.split(/[\\/]/).pop() ?? path;
+    return { label, points };
   },
 };

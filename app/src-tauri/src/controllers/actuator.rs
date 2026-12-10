@@ -19,6 +19,11 @@ pub fn set_throttle(state: State<'_, AppState>, fraction: f64) -> CommandResult<
     state.bench.set_throttle(fraction)
 }
 
+#[tauri::command(async)]
+pub fn set_throttle2(state: State<'_, AppState>, fraction: f64) -> CommandResult<()> {
+    state.bench.set_throttle2(fraction)
+}
+
 /// Cannot fail: the emergency stop has no error path.
 #[tauri::command(async)]
 pub fn estop(state: State<'_, AppState>) {
@@ -49,4 +54,24 @@ pub fn run_profile(state: State<'_, AppState>, profile: Profile) -> CommandResul
 #[tauri::command(async)]
 pub fn abort_profile(state: State<'_, AppState>) {
     state.bench.abort_profile();
+}
+
+#[tauri::command(async)]
+pub fn validate_profile(state: State<'_, AppState>, profile: Profile) -> CommandResult<()> {
+    state.bench.validate_profile(&profile)
+}
+
+#[tauri::command(async)]
+pub fn list_profiles(state: State<'_, AppState>) -> CommandResult<Vec<Profile>> {
+    state.bench.list_profiles()
+}
+
+#[tauri::command(async)]
+pub fn save_profile(state: State<'_, AppState>, profile: Profile) -> CommandResult<()> {
+    state.bench.save_profile(&profile)
+}
+
+#[tauri::command(async)]
+pub fn delete_profile(state: State<'_, AppState>, name: String) -> CommandResult<()> {
+    state.bench.delete_profile(&name)
 }

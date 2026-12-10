@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use tb_core::analysis::curves::{detect_plateaus, throttle_curve};
 use tb_core::domain::{ActuatorState, DriverKind};
-use tb_core::profile::{Profile, Step, StepKind};
+use tb_core::profile::{Profile, Segment};
 use tb_core::recording::{load_recording, recording_dir, RecordingState, TestSetup};
 use tb_core::services::bench::{Bench, BenchConfig, BenchEvent, BenchSnapshot, ConnectionState, EventSink};
 use tb_core::Error;
@@ -152,12 +152,24 @@ fn profile_recording_and_curve_analysis() {
     assert!(f.bench.disconnect().is_err(), "must not disconnect while recording");
 
     f.bench.arm(true).unwrap();
-    let hold = |target| Step { kind: StepKind::Hold, target, duration_s: 1.5 };
-    f.bench
-        .run_profile(Profile { name: "test".into(), description: String::new(), steps: vec![hold(0.2), hold(0.4), hold(0.0)] })
-        .unwrap();
+    let profile = Profile {
+        schema: tb_core::profile::CURRENT_SCHEMA,
+        name: "test".into(),
+        description: String::new(),
+        soft_slope_pct_s: 1000.0,
+        end_at_zero: true,
+        esc2: Default::default(),
+        segments: vec![
+            Segment::Transition { target: 20, duration_s: 0.5, easing_pct: 0, esc2_target: None },
+            Segment::Level { duration_s: 1.2, measure: true, discard_s: 0.4 },
+            Segment::Transition { target: 40, duration_s: 0.5, easing_pct: 0, esc2_target: None },
+            Segment::Level { duration_s: 1.2, measure: true, discard_s: 0.4 },
+            Segment::Transition { target: 0, duration_s: 0.5, easing_pct: 0, esc2_target: None },
+        ],
+    };
+    f.bench.run_profile(profile).unwrap();
     assert!(matches!(f.bench.set_throttle(0.1), Err(Error::Safety(_))), "manual control is locked during a profile");
-    keep_alive(&f.bench, Duration::from_millis(4800));
+    keep_alive(&f.bench, Duration::from_millis(4200));
     assert!(f.bench.snapshot().profile.is_none());
     f.bench.disarm().unwrap();
 
@@ -166,6 +178,8 @@ fn profile_recording_and_curve_analysis() {
     assert_eq!(meta.dropped_rows, 0);
     assert!(meta.rows > 500, "rows: {}", meta.rows);
     assert!(meta.events.iter().any(|e| e.kind == "profile_start"));
+    assert!(meta.events.iter().any(|e| e.kind == "profile_end"));
+    assert_eq!(meta.profile.as_ref().map(|p| p.name.as_str()), Some("test"));
 
     let data = load_recording(&recording_dir(&f.bench.data_dir(), &status.id).unwrap()).unwrap();
     let throttle = &data.by_key("throttle").unwrap().series;
@@ -178,5 +192,24 @@ fn profile_recording_and_curve_analysis() {
     assert!((curve[1].thrust_mean - 4.8).abs() < 0.3, "{curve:?}");
     assert!((curve[1].torque_mean.unwrap() - 0.08).abs() < 0.01, "{curve:?}");
     assert!(*f.sink.samples.lock().unwrap() > 500);
+    f.bench.shutdown();
+}
+
+#[test]
+fn check_point_logs_when_idle_and_is_refused_while_armed() {
+    let f = start();
+    let result = f.bench.check_point(1, 2000.0, Some(1.0)).unwrap();
+    assert_eq!(result.channel, 1);
+    assert!(f.bench.snapshot().last_checks.contains_key(&1));
+
+    let log = f.bench.data_dir().join("logs").join("checks.csv");
+    let contents = std::fs::read_to_string(&log).unwrap_or_default();
+    assert!(contents.contains("channel"), "header missing: {contents:?}");
+    assert!(contents.lines().count() >= 2, "no data row: {contents:?}");
+
+    f.bench.select_driver(DriverKind::NanoPwm).unwrap();
+    f.bench.arm(true).unwrap();
+    wait_for(&f.bench, |s| s.actuator == Some(ActuatorState::Armed));
+    assert!(matches!(f.bench.check_point(1, 2000.0, Some(1.0)), Err(Error::Safety(_))));
     f.bench.shutdown();
 }

@@ -15,8 +15,6 @@ use crate::error::Result;
 pub enum PortRole {
     /// USB-serial bridge typical of the acquisition board (CH340, FT232...).
     AcquisitionBoard,
-    /// USB identity of a known flight controller.
-    FlightController,
     Unknown,
 }
 
@@ -44,8 +42,6 @@ pub fn list_ports() -> Vec<PortCandidate> {
             SerialPortType::UsbPort(usb) => {
                 let role = if matches(&ids.acquisition_board, usb.vid, usb.pid) {
                     PortRole::AcquisitionBoard
-                } else if matches(&ids.flight_controller, usb.vid, usb.pid) {
-                    PortRole::FlightController
                 } else {
                     PortRole::Unknown
                 };

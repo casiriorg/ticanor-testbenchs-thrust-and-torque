@@ -38,7 +38,7 @@ sends what is ready. A sensor is a class with `poll()`; adding one means a new f
 | `protocol` | framing and typed messages (both directions) |
 | `transport` | `Transport` trait; serial port and in-process simulator |
 | `device` | session thread: decoding, request/reply, heartbeat, link supervision |
-| `actuators` | `ThrottleDriver` trait: board PWM, MAVLink (experimental), manual |
+| `actuators` | `ThrottleDriver` trait: board PWM, manual |
 | `safety` | PC-side rules as pure, tested logic |
 | `recording` | recorder thread, CSV + metadata, library, recovery |
 | `analysis` | statistics, spectrum, display filters, throttle curves |

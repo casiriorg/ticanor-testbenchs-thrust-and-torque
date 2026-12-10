@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { CalibrationIcon, DeviceIcon, GaugeIcon, SettingsIcon } from "../components/Icons";
 import { InfoTip } from "../components/InfoTip";
 import { NumberField, Section, SelectField } from "../components/Fields";
 import { api } from "../services/backend";
-import type { CalFit, ChannelDescriptor } from "../services/types";
+import type { AppSettings, CalFit, ChannelDescriptor } from "../services/types";
 import { CHANNEL_FIELD, SENSOR } from "../services/types";
 import { useBench } from "../stores/benchStore";
+import { prettyChannelName } from "../utils/units";
 
 /** Board settings shown in the form, in display order. Percent fields are stored as 0..10000. */
 const GLOBAL_FIELDS: { name: string; percent?: boolean; choices?: { value: number; key: string }[]; rateOptions?: boolean; info?: string }[] = [
@@ -19,6 +21,19 @@ const GLOBAL_FIELDS: { name: string; percent?: boolean; choices?: { value: numbe
   { name: "disarmed_output", choices: [{ value: 0, key: "minPulse" }, { value: 1, key: "noSignal" }] },
   { name: "rate_pin", info: "device.ratePinInfo" },
   { name: "rate_sps", rateOptions: true, info: "device.rateSpsInfo" },
+  { name: "current_max_ma", info: "device.currentMaxInfo" },
+  { name: "current_trip_ms" },
+  { name: "voltage_min_mv", info: "device.voltageMinInfo" },
+  { name: "buzzer_pin", info: "device.pin255Info" },
+  { name: "estop_sense_pin", info: "device.pin255Info" },
+  { name: "estop_sense_active", choices: [{ value: 0, key: "levelLow" }, { value: 1, key: "levelHigh" }] },
+  { name: "pm_i2c_addr", info: "device.pmAddrInfo" },
+  { name: "pm_shunt_micro_ohm" },
+  { name: "rpm_pulses_per_rev" },
+  { name: "rpm_min_period_us" },
+  { name: "ir_diagnostic_enabled", choices: [{ value: 0, key: "off" }, { value: 1, key: "on" }] },
+  { name: "accel1_enabled", choices: [{ value: 0, key: "off" }, { value: 1, key: "on" }] },
+  { name: "accel2_enabled", choices: [{ value: 0, key: "off" }, { value: 1, key: "on" }] },
 ];
 
 function ChannelRow({ channel }: { channel: ChannelDescriptor }) {
@@ -27,21 +42,25 @@ function ChannelRow({ channel }: { channel: ChannelDescriptor }) {
   const profiles = useBench((s) => s.reference?.load_cell_profiles ?? []);
   const settings = useBench((s) => s.settings);
   const save = useBench((s) => s.saveSettings);
-  const [profileId, setProfileId] = useState(settings?.channel_load_cell[String(channel.id)] ?? profiles[0]?.id ?? "");
-  const [arm, setArm] = useState<number | null>(40);
+  const assigned = settings?.channel_load_cell[String(channel.id)];
+  const [profileId, setProfileId] = useState(assigned?.profile_id ?? profiles[0]?.id ?? "");
+  const [capacity, setCapacity] = useState<number | null>(assigned && assigned.capacity_kg > 0 ? assigned.capacity_kg : 10);
+  // Lever arm of the BP1 head: torque axis to the M4 transmission rod (docs/hardware.md).
+  const [arm, setArm] = useState<number | null>(30.5);
   const isTorque = channel.sensor_type === SENSOR.torque;
   const set = (field: number, value: number) => void run(() => api.setChannelParam(channel.id, field, "u32", value));
 
   const applyProfile = async () => {
-    const applied = await run(() => api.applyLoadCellProfile(channel.id, profileId, isTorque ? arm : null));
+    if (capacity === null || capacity <= 0) return;
+    const applied = await run(() => api.applyLoadCellProfile(channel.id, profileId, capacity, isTorque ? arm : null));
     if (applied === undefined || !settings) return;
-    // Remembered so the monitor knows which profile's safe_max_kgf applies to this channel.
-    void save({ ...settings, channel_load_cell: { ...settings.channel_load_cell, [String(channel.id)]: profileId } });
+    // Remembered so the monitor knows this channel's rated capacity (the "cell max" line).
+    void save({ ...settings, channel_load_cell: { ...settings.channel_load_cell, [String(channel.id)]: { profile_id: profileId, capacity_kg: capacity } } });
   };
 
   return (
     <tr>
-      <td><strong>{channel.name}</strong></td>
+      <td><strong>{prettyChannelName(channel.name)}</strong></td>
       <td><input type="checkbox" aria-label={t("device.enabled")} checked={channel.enabled} onChange={(e) => set(CHANNEL_FIELD.enabled, e.target.checked ? 1 : 0)} /></td>
       <td>
         <select aria-label={t("device.gain")} value={channel.gain} onChange={(e) => set(CHANNEL_FIELD.gain, Number(e.target.value))}>
@@ -55,11 +74,12 @@ function ChannelRow({ channel }: { channel: ChannelDescriptor }) {
       <td>{channel.calibrated ? new Date(channel.cal_time * 1000).toLocaleDateString() : <em className="warn">{t("device.nominal")}</em>}</td>
       <td>
         <div className="row tight">
-          <select aria-label={t("device.cellProfile")} value={profileId} onChange={(e) => setProfileId(e.target.value)}>
+          <select aria-label={t("device.cellType")} title={t("device.cellType")} value={profileId} onChange={(e) => setProfileId(e.target.value)}>
             {profiles.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
           </select>
-          {isTorque && <input type="number" className="short" aria-label={t("device.torqueArm")} title={t("device.torqueArm")} value={arm ?? ""} onChange={(e) => setArm(Number.isNaN(e.target.valueAsNumber) ? null : e.target.valueAsNumber)} />}
-          <button title={t("device.applyProfileInfo")} onClick={() => void applyProfile()}>{t("device.applyProfile")}</button>
+          <input type="number" step={0.1} min={0} className="short" aria-label={t("device.cellCapacity")} title={t("device.cellCapacity")} value={capacity ?? ""} onChange={(e) => setCapacity(Number.isNaN(e.target.valueAsNumber) ? null : e.target.valueAsNumber)} />
+          {isTorque && <input type="number" step={0.1} className="short" aria-label={t("device.torqueArm")} title={t("device.torqueArm")} value={arm ?? ""} onChange={(e) => setArm(Number.isNaN(e.target.valueAsNumber) ? null : e.target.valueAsNumber)} />}
+          <button disabled={capacity === null || capacity <= 0} title={t("device.applyProfileInfo")} onClick={() => void applyProfile()}>{t("device.applyProfile")}</button>
         </div>
       </td>
     </tr>
@@ -120,6 +140,67 @@ function BoardSettings() {
 }
 
 /** Multi-point calibration with known masses. */
+/** The last one-point check done this session for one channel, if any. */
+function LastCheck({ channelId }: { channelId: number }) {
+  const { t } = useTranslation();
+  const result = useBench((s) => s.snapshot?.last_checks[String(channelId)]);
+  if (!result) return null;
+  return (
+    <p className={`small ${result.pass ? "ok" : "warn"}`}>
+      {t("check.open")}: {new Date(result.time).toLocaleString()} · {t("check.difference")} <strong>{result.difference_pct.toFixed(2)} %</strong>
+      {" "}(<strong>{result.pass ? t("check.pass") : t("check.fail")}</strong>)
+    </p>
+  );
+}
+
+/** Full scale of one load-cell channel, in N (thrust) or N·m (torque); `null`
+ * if it has no rated capacity assigned. */
+function fullScaleN(cell: ChannelDescriptor | undefined, settings: AppSettings, gravity: number): number | null {
+  if (!cell) return null;
+  const assigned = settings.channel_load_cell[String(cell.id)];
+  if (!assigned || assigned.capacity_kg <= 0) return null;
+  const thrustFs = assigned.capacity_kg * gravity;
+  return cell.sensor_type === SENSOR.torque ? thrustFs * (settings.calibration.torque_arm_mm / 1000) : thrustFs;
+}
+
+/** Read-only summary of the thrust/torque coupling measured during
+ * calibration, with the toggle to apply the correction in analysis/export. */
+function CrosstalkPanel({ cells }: { cells: ChannelDescriptor[] }) {
+  const { t } = useTranslation();
+  const settings = useBench((s) => s.settings)!;
+  const save = useBench((s) => s.saveSettings);
+  const thrust = cells.find((c) => c.sensor_type === SENSOR.thrust);
+  const torque = cells.find((c) => c.sensor_type === SENSOR.torque);
+  const { crosstalk } = settings;
+  if (crosstalk.date === 0) return null;
+
+  const thrustFs = fullScaleN(thrust, settings, settings.gravity);
+  const torqueFs = fullScaleN(torque, settings, settings.gravity);
+  const qtPct = thrustFs && torqueFs ? (Math.abs(crosstalk.c_qt) * thrustFs) / torqueFs * 100 : null;
+  const tqPct = thrustFs && torqueFs ? (Math.abs(crosstalk.c_tq) * torqueFs) / thrustFs * 100 : null;
+  const classify = (pct: number | null) => (pct === null ? "" : pct < 0.5 ? t("device.xtalkNegligible") : pct <= 2 ? t("device.xtalkCorrectable") : t("device.xtalkMechanical"));
+  const stale = (thrust && crosstalk.thrust_cal_date !== thrust.cal_time) || (torque && crosstalk.torque_cal_date !== torque.cal_time);
+
+  return (
+    <div className="panel-sub">
+      <h4>{t("device.crosstalk")}{stale && <em className="warn"> ({t("device.xtalkStale")})</em>}</h4>
+      <p className="small muted">
+        c_QT: <strong>{crosstalk.c_qt.toFixed(5)}</strong> N·m/N{qtPct !== null && <> ({qtPct.toFixed(2)} % FS, {classify(qtPct)})</>}
+        {" · "}
+        c_TQ: <strong>{crosstalk.c_tq.toFixed(5)}</strong> N/N·m{tqPct !== null && <> ({tqPct.toFixed(2)} % FS, {classify(tqPct)})</>}
+      </p>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={crosstalk.enabled}
+          onChange={(e) => void save({ ...settings, crosstalk: { ...crosstalk, enabled: e.target.checked } })}
+        />
+        {t("device.xtalkCorrection")}
+      </label>
+    </div>
+  );
+}
+
 function Calibration({ channels }: { channels: ChannelDescriptor[] }) {
   const { t } = useTranslation();
   const settings = useBench((s) => s.settings)!;
@@ -174,7 +255,7 @@ function Calibration({ channels }: { channels: ChannelDescriptor[] }) {
   return (
     <>
       <div className="form-grid">
-        <SelectField id="cal-channel" label={t("device.calChannel")} value={channelId} options={cells.map((c) => ({ value: c.id, label: c.name }))} onChange={(v) => v && selectChannel(v)} />
+        <SelectField id="cal-channel" label={t("device.calChannel")} value={channelId} options={cells.map((c) => ({ value: c.id, label: prettyChannelName(c.name) }))} onChange={(v) => v && selectChannel(v)} />
         {kind === "torque"
           ? <NumberField id="cal-arm" label={t("device.calArm")} value={settings.calibration.torque_arm_mm} onChange={(v) => v && geometry({ torque_arm_mm: v })} />
           : <NumberField id="cal-ratio" label={t("device.forceRatio")} value={settings.calibration.force_ratio} onChange={(v) => v && geometry({ force_ratio: v })} />}
@@ -188,6 +269,7 @@ function Calibration({ channels }: { channels: ChannelDescriptor[] }) {
           <em className="warn">{t("device.nominal")}</em>
         )}
       </p>
+      <LastCheck channelId={channelId} />
       <div className="row tight">
         <NumberField id="cal-mass" label={t("device.mass")} value={mass} onChange={setMass} />
         <button id="cal-capture" className="primary" disabled={busy || mass === null} onClick={() => void capture()}>{busy ? t("device.capturing") : t("device.capture")}</button>
@@ -222,6 +304,7 @@ function Calibration({ channels }: { channels: ChannelDescriptor[] }) {
         <button disabled={points.length === 0} onClick={() => setDraft({ channelId, mass, points: [] })}>{t("device.clear")}</button>
         <button id="cal-apply" className="primary" disabled={!fit} onClick={() => void apply()}>{t("device.applyCal")}</button>
       </div>
+      <CrosstalkPanel cells={cells} />
     </>
   );
 }
@@ -235,19 +318,19 @@ export function DeviceView() {
 
   return (
     <div className="stack">
-      <Section title={t("device.info")}>
+      <Section title={t("device.info")} icon={<DeviceIcon />}>
         <p>{t("device.firmware")} <strong>{device.firmware}</strong> · {t("device.protocol")} <strong>{device.protocol_version}</strong> · {t("device.uid")} <span className="mono">{device.uid.toString(16).toUpperCase().padStart(8, "0")}</span></p>
       </Section>
-      <Section title={t("device.channels")}>
+      <Section title={t("device.channels")} icon={<GaugeIcon />}>
         <div className="table-scroll">
           <table>
-            <thead><tr><th /><th>{t("device.enabled")}</th><th>{t("device.gain")}</th><th>{t("device.invert")}</th><th className="n">{t("device.offset")}</th><th className="n">{t("device.scale")}</th><th>{t("device.calibrated")}</th><th>{t("device.cellProfile")}</th></tr></thead>
+            <thead><tr><th /><th>{t("device.enabled")}</th><th>{t("device.gain")}</th><th>{t("device.invert")}</th><th className="n">{t("device.offset")}</th><th className="n">{t("device.scale")}</th><th>{t("device.calibrated")}</th><th>{t("device.cellType")}</th></tr></thead>
             <tbody>{cells.map((c) => <ChannelRow key={c.id} channel={c} />)}</tbody>
           </table>
         </div>
       </Section>
-      <Section title={t("device.calibration")} info={t("device.calibrationInfo")}><Calibration channels={snapshot.channels} /></Section>
-      <Section title={t("device.board")} info={t("device.boardInfo")}><BoardSettings /></Section>
+      <Section title={t("device.calibration")} info={t("device.calibrationInfo")} icon={<CalibrationIcon />}><Calibration channels={snapshot.channels} /></Section>
+      <Section title={t("device.board")} info={t("device.boardInfo")} icon={<SettingsIcon />}><BoardSettings /></Section>
     </div>
   );
 }

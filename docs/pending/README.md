@@ -1,17 +1,25 @@
 # Pending work
 
-Each file is a specification for something agreed but not built yet. Order reflects suggested priority.
+Each file is a specification for something agreed but not built yet. When a spec is implemented, move its lasting
+content into the main docs, delete the spec here and update this table. Order reflects suggested priority.
+
+## Version 1.3 (to implement now)
 
 | Spec | Summary |
 |---|---|
 | [hardware-validation.md](hardware-validation.md) | First runs on the real bench; must be done before trusting anything |
-| [mpu6050-vibration.md](mpu6050-vibration.md) | Accelerometers for imbalance and vibration |
-| [rpm-sensor.md](rpm-sensor.md) | Infrared RPM pickup |
-| [voltage-current.md](voltage-current.md) | Battery voltage and current, power and efficiency |
+
+## Later
+
+| Spec | Summary |
+|---|---|
+| [cage.md](cage.md) | Propeller guard (PVC and steel mesh); hardware, build before propeller tests |
+| [metal-parts.md](metal-parts.md) | Replace the ASA head parts with aluminium, starting with D |
+| [head-mechanics.md](head-mechanics.md) | Shaft retention, two-way torque, pivot friction, cable clips |
 | [esc-calibration.md](esc-calibration.md) | Guided ESC throttle-range calibration |
-| [mavlink-driver.md](mavlink-driver.md) | Validate the PX4 throttle mode; read its telemetry |
 | [closed-loop-control.md](closed-loop-control.md) | Hold a thrust or RPM target |
-| [second-motor.md](second-motor.md) | Two motors (coaxial) |
-| [analysis-extras.md](analysis-extras.md) | Order analysis, profile editor, library management, parts catalogue |
+| [analysis-extras.md](analysis-extras.md) | Order analysis, library management, parts catalogue, port picker |
 | [release-and-installers.md](release-and-installers.md) | Windows installer, CI releases, signing |
-| [cage.md](cage.md) | Propeller guard |
+
+The MAVLink (PX4) throttle mode was removed in version 1.3: the board PWM mode and the manual mode cover the bench's
+use. Its code and spec are deleted; the decision is recorded in the changelog.

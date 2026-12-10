@@ -40,6 +40,7 @@ export function ArmDialog({ onClose }: { onClose: () => void }) {
       {tareMinutes === null && <p className="notice">{t("safety.armNoTare")}</p>}
       {tareMinutes !== null && tareMinutes > settings.tare_max_age_min && <p className="notice">{t("safety.armTareOld", { minutes: Math.round(tareMinutes) })}</p>}
       {uncalibrated && <p className="notice">{t("safety.armNotCalibrated")}</p>}
+      <p className="muted small">{t("safety.physicalStopRule")}</p>
       <label className="check big">
         <input id="arm-confirm" type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
         {t("safety.armConfirm")}

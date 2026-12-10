@@ -226,6 +226,7 @@ mod tests {
             channel_names: BTreeMap::new(),
             app_version: "test".into(),
             gravity: 9.78,
+            crosstalk: Default::default(),
         }
     }
 

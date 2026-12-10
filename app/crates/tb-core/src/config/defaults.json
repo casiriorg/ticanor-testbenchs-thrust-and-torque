@@ -8,14 +8,6 @@
       { "vid": 1027, "pid": 24577, "label": "FTDI FT232R (Arduino Nano)" },
       { "vid": 9025, "pid": null, "label": "Arduino" },
       { "vid": 4292, "pid": 60000, "label": "CP210x" }
-    ],
-    "flight_controller": [
-      { "vid": 12642, "pid": null, "label": "Holybro (Pixhawk 6X/6C)" },
-      { "vid": 9900, "pid": null, "label": "PX4 / 3D Robotics" },
-      { "vid": 11694, "pid": null, "label": "CubePilot" },
-      { "vid": 4617, "pid": 22336, "label": "ArduPilot" },
-      { "vid": 4617, "pid": 22337, "label": "ArduPilot" },
-      { "vid": 1155, "pid": 22336, "label": "STM32 virtual COM port" }
     ]
   },
 
@@ -29,17 +21,15 @@
     { "code": 32, "key": "voltage", "label": "Voltage", "unit": "V" },
     { "code": 33, "key": "current", "label": "Current", "unit": "A" },
     { "code": 48, "key": "rpm", "label": "Speed", "unit": "rpm" },
+    { "code": 49, "key": "ir_level", "label": "IR level", "unit": "" },
     { "code": 64, "key": "throttle", "label": "Throttle", "unit": "" }
   ],
 
   "load_cell_profiles": [
-    { "id": "bar_10kg", "label": "Bar cell 10 kg", "capacity_kg": 10.0, "sensitivity_mv_v": 1.0, "safe_max_kgf": 10.5 },
-    { "id": "bar_5kg", "label": "Bar cell 5 kg", "capacity_kg": 5.0, "sensitivity_mv_v": 1.0, "safe_max_kgf": 5.25 },
-    { "id": "bar_3kg", "label": "Bar cell 3 kg", "capacity_kg": 3.0, "sensitivity_mv_v": 1.0, "safe_max_kgf": 3.15 },
-    { "id": "bar_20kg", "label": "Bar cell 20 kg", "capacity_kg": 20.0, "sensitivity_mv_v": 1.0, "safe_max_kgf": 21.0 },
-    { "id": "s_type_50kg", "label": "S-type cell 50 kg", "capacity_kg": 50.0, "sensitivity_mv_v": 2.0, "safe_max_kgf": 52.5 }
+    { "id": "bar", "label": "Rectangular (bar) strain gauge", "sensitivity_mv_v": 1.0 },
+    { "id": "s_type", "label": "S-type", "sensitivity_mv_v": 2.0 }
   ],
-  "default_load_cell_profile": "bar_10kg",
+  "default_load_cell_profile": "bar",
 
   "setup_options": {
     "motor_type": ["outrunner", "inrunner"],
@@ -49,6 +39,24 @@
     "esc_protocol": ["PWM", "OneShot125", "DShot150", "DShot300", "DShot600"],
     "battery_chemistry": ["LiPo", "Li-ion", "LiHV", "bench supply"],
     "battery_cells": [3, 4, 6, 8, 12, 14]
+  },
+
+  "export_profiles": {
+    "tyto": [
+      { "key": "time_s", "header": "Time (s)" },
+      { "key": "esc_signal_us", "header": "ESC signal (µs)" },
+      { "key": "throttle_pct", "header": "Throttle (%)" },
+      { "key": "torque_nm", "header": "Torque (N·m)" },
+      { "key": "thrust_kgf", "header": "Thrust (kgf)" },
+      { "key": "voltage_v", "header": "Voltage (V)" },
+      { "key": "current_a", "header": "Current (A)" },
+      { "key": "rpm", "header": "Motor Optical Speed (RPM)" },
+      { "key": "electrical_power_w", "header": "Electrical Power (W)" },
+      { "key": "mechanical_power_w", "header": "Mechanical Power (W)" },
+      { "key": "motor_efficiency_pct", "header": "Motor Efficiency (%)" },
+      { "key": "prop_mech_efficiency_gf_w", "header": "Propeller Mech. Efficiency (gf/W)" },
+      { "key": "overall_efficiency_gf_w", "header": "Overall Efficiency (gf/W)" }
+    ]
   },
 
   "settings": {
@@ -68,7 +76,7 @@
     },
     "display": { "window_s": 20.0, "smoothing_samples": 1, "mains_filter": "off" },
     "calibration": {
-      "torque_arm_mm": 30.2,
+      "torque_arm_mm": 30.5,
       "force_ratio": 1.0,
       "capture_seconds": 3.0,
       "thrust_points_g": [0, 500, 1000, 2000, 3000],
@@ -76,6 +84,9 @@
     },
     "tare_max_age_min": 10,
     "channel_names": {},
-    "channel_load_cell": {}
+    "channel_load_cell": {},
+    "channel_nonlinearity_pct": {},
+    "check_tolerance_pct": 0.5,
+    "crosstalk": { "c_qt": 0.0, "c_tq": 0.0, "date": 0, "thrust_cal_date": 0, "torque_cal_date": 0, "enabled": false }
   }
 }

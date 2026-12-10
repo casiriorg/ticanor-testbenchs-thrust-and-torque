@@ -91,11 +91,11 @@ export function SelectField<T extends string | number>({ label, id, value, optio
   );
 }
 
-export function Section({ title, children, aside, info }: { title: string; children: ReactNode; aside?: ReactNode; info?: string }) {
+export function Section({ title, children, aside, info, icon, danger }: { title: string; children: ReactNode; aside?: ReactNode; info?: string; icon?: ReactNode; danger?: boolean }) {
   return (
-    <section className="panel">
+    <section className={danger ? "panel panel-danger" : "panel"}>
       <div className="panel-head">
-        <h3>{title}{info && <InfoTip text={info} />}</h3>
+        <h3>{icon}{title}{info && <InfoTip text={info} />}</h3>
         {aside}
       </div>
       {children}

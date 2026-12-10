@@ -1,0 +1,9 @@
+digraph G { rankdir=TB; graph [fontname="Liberation Sans", fontsize=13, bgcolor="white", pad=0.25, nodesep=0.35, ranksep=0.45];
+ node [fontname="Liberation Sans", fontsize=12, shape=box, style="rounded,filled", fillcolor="white", color="#444444", penwidth=1.2, margin="0.15,0.07"];
+ edge [fontname="Liberation Sans", fontsize=10.5, color="#555555", arrowsize=0.7];
+ nodesep=0.5; ranksep=0.45;
+ {rank=same; hw; fw; pr;} {rank=same; val; ui; cat;}
+ node [width=2.0];
+ hw [label="1. Hardware\npin reservado,\nmontaje rígido,\nfiltro RC si aplica"]; fw [label="2. Firmware\nclase Sensor con poll()\nno bloqueante"]; pr [label="3. Protocolo\ncódigo de sensor en\nProtocol.h e ids.rs"]; cat [label="4. Catálogo\nsensor_catalog en\ndefaults.json"]; ui [label="5. Interfaz y análisis\nunidades, gráficas,\ncolumnas CSV automáticas"]; val [label="6. Validación\ncontra patrón externo\ny registro en docs"];
+ hw -> fw -> pr; pr -> cat; ui -> cat [dir=back]; val -> ui [dir=back];
+}

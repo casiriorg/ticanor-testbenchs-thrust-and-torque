@@ -1,0 +1,11 @@
+digraph G { rankdir=TB; graph [fontname="Liberation Sans", fontsize=13, bgcolor="white", pad=0.25, nodesep=0.35, ranksep=0.45];
+ node [fontname="Liberation Sans", fontsize=12, shape=box, style="rounded,filled", fillcolor="white", color="#444444", penwidth=1.2, margin="0.15,0.07"];
+ edge [fontname="Liberation Sans", fontsize=10.5, color="#555555", arrowsize=0.7];
+ nodesep=0.8; ranksep=0.7;
+ node [shape=box, style="rounded,filled", width=1.6];
+ D [label="DESARMADO\n(pulso mínimo)", fillcolor="#e8f3ea"]; A [label="ARMADO\n(acelerador aceptado)", fillcolor="#fbe3e3"]; E [label="PARO DE EMERGENCIA\n(enclavado, salida en cero)", fillcolor="#f7d0d0"]; FS [label="FALLA SEGURA\n(watchdog, salida en cero)", fillcolor="#fdf0d8"];
+ start [shape=point, width=0.15]; start -> D [label="arranque"];
+ D -> A [label="Arm (0xA55A)"]; A -> D [label="Disarm"]; A -> FS [label="sin tramas > 300 ms"]; FS -> D [label="Disarm"];
+ D -> E [label="EStop"]; A -> E [label="EStop, sobrecorriente,\nentrada de paro*"]; FS -> E [label="EStop"]; E -> D [label="ClearEStop (0xA55A)"];
+ note [shape=note, label="* Solo si se cablea la línea\nde sensado del paro físico", fillcolor="#f7f7f7", fontsize=10.5];
+}

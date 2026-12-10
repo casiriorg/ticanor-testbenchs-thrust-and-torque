@@ -8,8 +8,8 @@
 import { mockBackend } from "./mockBackend";
 import { tauriBackend } from "./tauriBackend";
 import type {
-  AppSettings, BenchEvent, BenchSnapshot, CalFit, CalPoint, CurvePoint, DriverKind, PortCandidate, Profile,
-  RawCapture, RecordingData, RecordingStatus, RecordingSummary, Reference, Series, SessionMeta, Spectrum, Stats, TestSetup,
+  AppSettings, BenchEvent, BenchSnapshot, CalFit, CalPoint, CheckPointResult, CurvePoint, DriverKind, PortCandidate, Profile,
+  RawCapture, RecordingData, RecordingEvent, RecordingStatus, RecordingSummary, Reference, Series, SessionMeta, Spectrogram, Spectrum, Stats, TestSetup,
 } from "./types";
 
 export interface Backend {
@@ -30,12 +30,17 @@ export interface Backend {
   arm(confirmed: boolean): Promise<void>;
   disarm(): Promise<void>;
   setThrottle(fraction: number): Promise<void>;
+  setThrottle2(fraction: number): Promise<void>;
   estop(): Promise<void>;
   clearEstop(): Promise<void>;
   uiAlive(): Promise<void>;
   builtinProfiles(): Promise<Profile[]>;
   runProfile(profile: Profile): Promise<void>;
   abortProfile(): Promise<void>;
+  validateProfile(profile: Profile): Promise<void>;
+  listProfiles(): Promise<Profile[]>;
+  saveProfile(profile: Profile): Promise<void>;
+  deleteProfile(name: string): Promise<void>;
 
   tare(channel: number): Promise<RawCapture>;
   setChannelParam(channel: number, field: number, kind: "u32" | "i32" | "f32", value: number): Promise<void>;
@@ -43,10 +48,11 @@ export interface Backend {
   setGlobalParam(name: string, value: number): Promise<void>;
   saveDeviceConfig(): Promise<void>;
   loadDeviceDefaults(): Promise<void>;
-  applyLoadCellProfile(channel: number, profileId: string, torqueArmMm: number | null): Promise<void>;
+  applyLoadCellProfile(channel: number, profileId: string, capacityKg: number, torqueArmMm: number | null): Promise<void>;
   captureCalibrationPoint(channel: number, kind: "thrust" | "torque", massG: number): Promise<CalPoint>;
   fitCalibration(points: CalPoint[]): Promise<CalFit>;
   applyCalibration(channel: number, points: CalPoint[]): Promise<CalFit>;
+  checkPoint(channel: number, massG: number, geometry: number | null): Promise<CheckPointResult>;
 
   startRecording(setup: TestSetup): Promise<RecordingStatus>;
   stopRecording(): Promise<SessionMeta>;
@@ -55,7 +61,9 @@ export interface Backend {
 
   computeStats(series: Series): Promise<Stats | null>;
   computeSpectrum(series: Series, segmentLen?: number): Promise<Spectrum>;
-  computeCurve(throttle: Series, thrust: Series, torque: Series | null): Promise<CurvePoint[]>;
+  /** `null` if the series spans too little time or too few samples for any slice. */
+  computeSpectrogram(series: Series, slices: number, segmentLen?: number): Promise<Spectrogram | null>;
+  computeCurve(throttle: Series, thrust: Series, torque: Series | null, events: RecordingEvent[]): Promise<CurvePoint[]>;
 
   getSettings(): Promise<AppSettings>;
   updateSettings(settings: AppSettings): Promise<void>;
@@ -70,6 +78,10 @@ export interface Backend {
   exportRecordingCsv(id: string, suggestedName: string): Promise<boolean>;
   /** Copies several recordings' CSVs into one folder the operator chooses. Returns false if cancelled. */
   exportRecordingsCsv(ids: string[]): Promise<boolean>;
+  /** Writes one recording as a Tyto/RCbenchmark CSV (plus its meta sidecar). Returns false if cancelled. */
+  exportTytoCsv(id: string, variant: "steady" | "continuous", suggestedName: string): Promise<boolean>;
+  /** Opens an RCbenchmark-style CSV for Comparison's "Add external CSV...". `null` if cancelled. */
+  importExternalCsv(): Promise<{ label: string; points: CurvePoint[] } | null>;
 }
 
 export const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;

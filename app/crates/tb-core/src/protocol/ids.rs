@@ -1,7 +1,10 @@
 //! Wire identifiers. Mirror of `firmware/ThrustBench/src/protocol/Protocol.h`;
 //! the specification is `docs/protocol.md`. Change all three together.
 
-pub const PROTOCOL_VERSION: u8 = 1;
+/// Bumped to 2 for v1.3: Status grew a second throttle channel, the estop
+/// cause and the power-monitor readings. A device reporting a different
+/// version is refused rather than parsed with the old layout.
+pub const PROTOCOL_VERSION: u8 = 2;
 pub const MAX_BODY: usize = 48;
 pub const MAX_PAYLOAD: usize = MAX_BODY - 4;
 pub const BAUD_RATE: u32 = 500_000;
@@ -26,6 +29,7 @@ pub mod cmd {
     pub const SET_THROTTLE: u8 = 0x13;
     pub const ESTOP: u8 = 0x14;
     pub const CLEAR_ESTOP: u8 = 0x15;
+    pub const BEEP: u8 = 0x16;
 }
 
 /// Device -> host message codes.
@@ -50,6 +54,7 @@ pub mod sensor {
     pub const VOLTAGE: u8 = 0x20;
     pub const CURRENT: u8 = 0x21;
     pub const RPM: u8 = 0x30;
+    pub const IR_LEVEL: u8 = 0x31;
     pub const THROTTLE_COMMAND: u8 = 0x40;
 }
 
@@ -64,11 +69,24 @@ pub mod status_flag {
     pub const CONFIG_DIRTY: u8 = 0x02;
     pub const DEFAULTS_LOADED: u8 = 0x04;
     pub const TX_OVERFLOW: u8 = 0x08;
+    pub const PM_PRESENT: u8 = 0x10;
+    pub const ESTOP_LOOP_OPEN: u8 = 0x20;
 }
 
 pub mod capability {
     pub const PWM_ACTUATOR: u16 = 0x0001;
     pub const RATE_PIN: u16 = 0x0002;
+    pub const PWM2: u16 = 0x0004;
+}
+
+/// Latched emergency stop cause, reported in Status.
+pub mod estop_cause {
+    pub const NONE: u8 = 0;
+    pub const COMMAND: u8 = 1;
+    pub const OVER_CURRENT: u8 = 2;
+    pub const UNDER_VOLTAGE: u8 = 3;
+    pub const STOP_LOOP: u8 = 4;
+    pub const PM_LOST: u8 = 5;
 }
 
 /// Per-channel parameter fields (scope = channel id).
@@ -94,4 +112,17 @@ pub mod global_field {
     pub const RATE_SPS: u8 = 8;
     pub const DISARMED_OUTPUT: u8 = 9;
     pub const DEVICE_UID: u8 = 10;
+    pub const CURRENT_MAX_MA: u8 = 11;
+    pub const CURRENT_TRIP_MS: u8 = 12;
+    pub const VOLTAGE_MIN_MV: u8 = 13;
+    pub const BUZZER_PIN: u8 = 14;
+    pub const ESTOP_SENSE_PIN: u8 = 15;
+    pub const ESTOP_SENSE_ACTIVE: u8 = 16;
+    pub const PM_I2C_ADDR: u8 = 17;
+    pub const PM_SHUNT_MICRO_OHM: u8 = 18;
+    pub const RPM_PULSES_PER_REV: u8 = 19;
+    pub const RPM_MIN_PERIOD_US: u8 = 20;
+    pub const IR_DIAGNOSTIC_ENABLED: u8 = 21;
+    pub const ACCEL1_ENABLED: u8 = 22;
+    pub const ACCEL2_ENABLED: u8 = 23;
 }

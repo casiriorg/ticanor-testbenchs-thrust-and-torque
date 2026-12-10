@@ -101,6 +101,58 @@ pub fn amplitude_spectrum(series: &Series, segment_len: Option<usize>) -> Result
     })
 }
 
+/// Spectrogram: `series` split into `slices` consecutive time windows, each
+/// turned into its own amplitude spectrum. Computed server-side (one call)
+/// rather than as `slices` separate `amplitude_spectrum` round trips from the
+/// frontend: at the live view's one-second refresh, `slices` round trips
+/// over IPC routinely took longer than the refresh period itself, so the
+/// next refresh's request cancelled the previous one before it ever
+/// resolved and the heatmap never showed anything but "waiting for data".
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Spectrogram {
+    /// Slice centres, seconds since the series' first sample.
+    pub times: Vec<f64>,
+    pub freq_hz: Vec<f64>,
+    /// `matrix[sliceIndex][freqIndex]`.
+    pub matrix: Vec<Vec<f64>>,
+}
+
+/// `None` if `series` spans no time, or if every slice had too few samples
+/// for a spectrum (short series, or `slices` too high for its length).
+pub fn spectrogram(series: &Series, slices: usize, segment_len: Option<usize>) -> Option<Spectrogram> {
+    if slices == 0 || series.is_empty() {
+        return None;
+    }
+    let t0 = series.t[0];
+    let t1 = series.t[series.len() - 1];
+    if !(t1 > t0) {
+        return None;
+    }
+    let step = (t1 - t0) / slices as f64;
+    let mut times = Vec::new();
+    let mut freq_hz = Vec::new();
+    let mut matrix = Vec::new();
+    for i in 0..slices {
+        let a = t0 + i as f64 * step;
+        let b = t0 + (i + 1) as f64 * step;
+        let window = series.window(a, b);
+        if window.len() < 16 {
+            continue;
+        }
+        if let Ok(spectrum) = amplitude_spectrum(&window, segment_len) {
+            if freq_hz.is_empty() {
+                freq_hz = spectrum.freq_hz;
+            }
+            times.push((a + b) / 2.0 - t0);
+            matrix.push(spectrum.amplitude);
+        }
+    }
+    if matrix.is_empty() {
+        return None;
+    }
+    Some(Spectrogram { times, freq_hz, matrix })
+}
+
 /// Centred moving average of `n` samples (n <= 1 returns the input).
 pub fn moving_average(values: &[f64], n: usize) -> Vec<f64> {
     if n <= 1 || values.is_empty() {

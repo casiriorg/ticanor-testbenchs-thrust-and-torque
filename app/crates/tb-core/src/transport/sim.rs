@@ -23,6 +23,21 @@ pub struct SimOptions {
     pub disconnect_after: Option<Duration>,
     /// Time the "bootloader" stays silent after opening.
     pub boot_delay: Duration,
+    /// Physical thrust/torque coupling, to exercise the cross-talk
+    /// calibration wizard: `(c_tq, c_qt)`, N per N·m and N·m per N.
+    pub coupling: Option<(f64, f64)>,
+}
+
+/// Thrust (index 0) or torque (index 1) physical value with `SimOptions`'s
+/// cross-talk leaked in: a thrust calibration sees some of the applied
+/// torque, and vice versa.
+fn coupled_physical(index: u8, thrust_n: f64, torque_nm: f64, coupling: Option<(f64, f64)>) -> f64 {
+    let (c_tq, c_qt) = coupling.unwrap_or((0.0, 0.0));
+    if index == 0 {
+        thrust_n + c_tq * torque_nm
+    } else {
+        torque_nm + c_qt * thrust_n
+    }
 }
 
 const ERR_BAD_VALUE: u8 = 3;
@@ -42,6 +57,8 @@ pub struct SimDevice {
     state: ActuatorState,
     target: u16,
     current: f64,
+    target2: u16,
+    current2: f64,
     level: f64,
     streaming: bool,
     config_dirty: bool,
@@ -92,6 +109,20 @@ impl SimDevice {
                 cal_time: 0,
                 name: "throttle".to_string(),
             },
+            ChannelDescriptor {
+                id: 17,
+                sensor_type: sensor::THROTTLE_COMMAND,
+                unit: 7,
+                enabled: true,
+                invert: false,
+                calibrated: true,
+                rate_hz: 50,
+                gain: 0,
+                offset: 0,
+                scale: ids::THROTTLE_FULL as f32,
+                cal_time: 0,
+                name: "thrott2".to_string(),
+            },
         ];
         let globals = BTreeMap::from([
             (global_field::PWM_MIN_US, 1000),
@@ -117,6 +148,8 @@ impl SimDevice {
             state: ActuatorState::Disarmed,
             target: 0,
             current: 0.0,
+            target2: 0,
+            current2: 0.0,
             level: 0.0,
             streaming: false,
             config_dirty: false,
@@ -162,6 +195,8 @@ impl SimDevice {
         self.state = next;
         self.target = 0;
         self.current = 0.0;
+        self.target2 = 0;
+        self.current2 = 0.0;
         self.throttle_sample_pending = true;
     }
 
@@ -175,12 +210,18 @@ impl SimDevice {
                 self.watchdog_trips = self.watchdog_trips.saturating_add(1);
                 self.force_zero(ActuatorState::Failsafe);
             } else {
-                let target = self.target as f64;
                 let slew = self.global(global_field::SLEW_PER_SEC) as f64;
+                let target = self.target as f64;
                 self.current = if target < self.current || slew == 0.0 {
                     target
                 } else {
                     (self.current + slew * dt).min(target)
+                };
+                let target2 = self.target2 as f64;
+                self.current2 = if target2 < self.current2 || slew == 0.0 {
+                    target2
+                } else {
+                    (self.current2 + slew * dt).min(target2)
                 };
             }
         }
@@ -195,11 +236,13 @@ impl SimDevice {
                 let t = self.next_sample_us[index];
                 self.next_sample_us[index] += SAMPLE_PERIOD_US;
                 self.step(t);
+                let thrust_n = THRUST_FULL_N * self.level * self.level;
+                let torque_nm = TORQUE_FULL_NM * self.level * self.level;
                 let (physical, bias) = if index == 0 {
                     let ripple = 0.05 * self.level * (2.0 * std::f64::consts::PI * 17.0 * t as f64 * 1e-6).sin();
-                    (THRUST_FULL_N * self.level * self.level + ripple, 84_210.0)
+                    (coupled_physical(0, thrust_n, torque_nm, self.options.coupling) + ripple, 84_210.0)
                 } else {
-                    (TORQUE_FULL_NM * self.level * self.level, -35_120.0)
+                    (coupled_physical(1, thrust_n, torque_nm, self.options.coupling), -35_120.0)
                 };
                 let channel = &self.channels[index];
                 let (id, enabled, scale) = (channel.id, channel.enabled, channel.scale as f64);
@@ -215,7 +258,10 @@ impl SimDevice {
             self.throttle_sample_pending = false;
             self.next_throttle_us = now + 20_000;
             if self.streaming {
-                self.send(DeviceMessage::Data { time_us: now as u32, samples: vec![(16, self.current.round() as i32)] });
+                self.send(DeviceMessage::Data {
+                    time_us: now as u32,
+                    samples: vec![(16, self.current.round() as i32), (17, self.current2.round() as i32)],
+                });
             }
         }
         if now >= self.next_status_us {
@@ -227,13 +273,23 @@ impl SimDevice {
                 config_dirty: self.config_dirty,
                 defaults_loaded: false,
                 tx_overflow: false,
+                // This lightweight simulator does not model the PM03D or the
+                // stop-loop sense input; firmware/host_sim does, for
+                // firmware_sim's integration tests.
+                pm_present: false,
+                estop_loop_open: false,
                 throttle: self.current / ids::THROTTLE_FULL as f64,
                 pulse_us: (self.global(global_field::PWM_MIN_US) as f64 + span * self.current / ids::THROTTLE_FULL as f64) as u16,
+                throttle2: self.current2 / ids::THROTTLE_FULL as f64,
+                pulse_us2: (self.global(global_field::PWM_MIN_US) as f64 + span * self.current2 / ids::THROTTLE_FULL as f64) as u16,
                 tx_dropped: 0,
                 crc_errors: self.decoder.errors() as u16,
                 loop_max_us: 180,
                 watchdog_trips: self.watchdog_trips,
+                estop_cause: None,
                 uptime_ms: (now / 1000) as u32,
+                last_voltage_mv: 0,
+                last_current_ma: 0,
             };
             self.send(DeviceMessage::Status(status));
         }
@@ -254,7 +310,7 @@ impl SimDevice {
             self.globals.insert(field, raw);
             return Ok(());
         }
-        let channel = self.channels.iter_mut().find(|c| c.id == scope && c.id != 16).ok_or(ERR_BAD_VALUE)?;
+        let channel = self.channels.iter_mut().find(|c| c.id == scope && c.id != 16 && c.id != 17).ok_or(ERR_BAD_VALUE)?;
         match field {
             channel_field::ENABLED => channel.enabled = raw != 0,
             channel_field::GAIN if raw == 128 || raw == 64 => channel.gain = raw as u8,
@@ -308,7 +364,7 @@ impl SimDevice {
                     firmware: "0.1.0".into(),
                     uid: self.global(global_field::DEVICE_UID),
                     channel_count: self.channels.len() as u8,
-                    capabilities: ids::capability::PWM_ACTUATOR,
+                    capabilities: ids::capability::PWM_ACTUATOR | ids::capability::PWM2,
                     defaults_loaded: false,
                 };
                 return self.send(DeviceMessage::Info(info));
@@ -353,11 +409,19 @@ impl SimDevice {
                 }
                 Ok(())
             }
-            Command::SetThrottle(value) if self.state == ActuatorState::Armed && value <= ids::THROTTLE_FULL => {
-                self.target = value.min(self.global(global_field::THROTTLE_MAX) as u16);
+            Command::SetThrottle { throttle, index: 0 }
+                if self.state == ActuatorState::Armed && throttle <= ids::THROTTLE_FULL =>
+            {
+                self.target = throttle.min(self.global(global_field::THROTTLE_MAX) as u16);
                 Ok(())
             }
-            Command::SetThrottle(_) => Err(ERR_NOT_ALLOWED),
+            Command::SetThrottle { throttle, index: 1 }
+                if self.state == ActuatorState::Armed && throttle <= ids::THROTTLE_FULL =>
+            {
+                self.target2 = throttle.min(self.global(global_field::THROTTLE_MAX) as u16);
+                Ok(())
+            }
+            Command::SetThrottle { .. } => Err(ERR_NOT_ALLOWED),
             Command::EStop => {
                 self.force_zero(ActuatorState::EStop);
                 Ok(())
@@ -367,6 +431,7 @@ impl SimDevice {
                 Ok(())
             }
             Command::ClearEStop => Err(ERR_NOT_ALLOWED),
+            Command::Beep { .. } => Ok(()),  // no buzzer in the simulator
         };
         match outcome {
             Ok(()) => self.send(DeviceMessage::Ack { cmd: kind, seq }),
@@ -418,5 +483,23 @@ impl Transport for SimDevice {
 
     fn label(&self) -> String {
         "simulator".to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn coupled_physical_leaks_each_channels_value_into_the_other() {
+        let (thrust_n, torque_nm) = (10.0, 0.4);
+        assert_eq!(coupled_physical(0, thrust_n, torque_nm, None), thrust_n);
+        assert_eq!(coupled_physical(1, thrust_n, torque_nm, None), torque_nm);
+
+        let coupling = Some((0.01, 0.02)); // (c_tq, c_qt)
+        let got_thrust = coupled_physical(0, thrust_n, torque_nm, coupling);
+        let got_torque = coupled_physical(1, thrust_n, torque_nm, coupling);
+        assert!((got_thrust - (thrust_n + 0.01 * torque_nm)).abs() < 1e-12, "{got_thrust}");
+        assert!((got_torque - (torque_nm + 0.02 * thrust_n)).abs() < 1e-12, "{got_torque}");
     }
 }

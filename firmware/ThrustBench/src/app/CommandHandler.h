@@ -6,7 +6,9 @@
 
 #include "../actuators/ThrottleController.h"
 #include "../config/ConfigStore.h"
+#include "../hal/Buzzer.h"
 #include "../protocol/FrameCodec.h"
+#include "../sensors/PowerMonitorSensor.h"
 #include "../sensors/Sensor.h"
 
 namespace tb {
@@ -15,9 +17,13 @@ struct DeviceContext {
   proto::FrameWriter& writer;
   ConfigStore& config;
   ThrottleController& throttle;
+  PowerMonitor& powerMonitor;
+  Buzzer& buzzer;
   Sensor* const* sensors;
   uint8_t sensorCount;
   bool& streaming;
+  // True while the stop-loop sense input (when wired) reads "open".
+  bool (*estopLoopOpen)();
   // Re-applies configuration to hardware after a parameter changed.
   void (*applyConfig)();
 };

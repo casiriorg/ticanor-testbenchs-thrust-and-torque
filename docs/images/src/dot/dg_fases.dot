@@ -1,0 +1,12 @@
+digraph G { rankdir=TB; graph [fontname="Liberation Sans", fontsize=13, bgcolor="white", pad=0.25, nodesep=0.35, ranksep=0.45];
+ node [fontname="Liberation Sans", fontsize=12, shape=box, style="rounded,filled", fillcolor="white", color="#444444", penwidth=1.2, margin="0.15,0.07"];
+ edge [fontname="Liberation Sans", fontsize=10.5, color="#555555", arrowsize=0.7];
+ nodesep=0.6; ranksep=0.5;
+ {rank=same; a; b;} {rank=same; c; d;}
+ node [shape=box, style="rounded,filled", fillcolor="#f2f2f2", width=2.3];
+ a [label="1. Alistamiento\n· inspección mecánica\n· registro del montaje\n· conexión y modo de acelerador\n· calentamiento y tara"];
+ b [label="2. Adquisición\n· armado con confirmación\n· perfil o consigna manual\n· grabación con eventos\n· paro y desarme"];
+ c [label="3. Verificación\n· tasa de muestreo y pérdidas\n· deriva de cero\n· repetibilidad\n· coherencia física entre T y Q"];
+ d [label="4. Postprocesamiento\n· curvas y coeficientes\n· eficiencias y g/W\n· espectros\n· decisión de diseño"];
+ a -> b; b -> c; c -> d; c -> a [label="repetir si no cumple", style=dashed, constraint=false];
+}

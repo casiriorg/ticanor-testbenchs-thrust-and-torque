@@ -1,0 +1,18 @@
+digraph G { rankdir=TB; graph [fontname="Liberation Sans", fontsize=13, bgcolor="white", pad=0.25, nodesep=0.35, ranksep=0.45];
+ node [fontname="Liberation Sans", fontsize=12, shape=box, style="rounded,filled", fillcolor="white", color="#444444", penwidth=1.2, margin="0.15,0.07"];
+ edge [fontname="Liberation Sans", fontsize=10.5, color="#555555", arrowsize=0.7];
+ ranksep=0.32;
+ st [label="Encendido / reinicio por DTR", shape=oval, fillcolor="#f2f2f2"];
+ cfg [label="ConfigStore: leer EEPROM\n(magia, versión, CRC); si falla, valores por defecto"];
+ init [label="Iniciar HX711, PWM Timer1 (D9)\nsalida DESARMADA, pulso mínimo"];
+ loop [label="loop()", shape=oval, fillcolor="#f2f2f2"];
+ rx [label="Leer bytes disponibles (cantidad acotada)\nFrameReader: COBS + CRC"];
+ cmd [label="¿Trama válida?", shape=diamond, style="filled", fillcolor="white"];
+ hdl [label="CommandHandler: ejecutar comando,\nresponder Ack / Nack, alimentar watchdog"];
+ act [label="ThrottleController.update():\nwatchdog, techo, límite de subida, paro"];
+ sen [label="Para cada sensor: poll();\nsi hay muestra, encolar trama Data"];
+ tx [label="¿Espacio en el búfer TX?", shape=diamond, style="filled", fillcolor="white"];
+ send [label="Enviar trama"]; drop [label="Descartar trama Data\n(txDropped++)"];
+ stat [label="Cada 100 ms: trama Status"];
+ st -> cfg -> init -> loop -> rx -> cmd; cmd -> hdl [label="sí"]; cmd -> act [label="no"]; hdl -> act -> sen -> tx; tx -> send [label="sí"]; tx -> drop [label="no"]; send -> stat; drop -> stat; stat -> loop [constraint=false, label="sin esperas"];
+}

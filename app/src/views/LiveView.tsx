@@ -2,26 +2,31 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ArmDialog } from "../components/ArmDialog";
+import { CheckPointDialog } from "../components/CheckPointDialog";
 import { Dialog } from "../components/Dialog";
 import { Section, SelectField } from "../components/Fields";
+import { DisplayIcon, GaugeIcon, RecordDotIcon } from "../components/Icons";
 import type { Line } from "../components/LineChart";
 import { LineChart } from "../components/LineChart";
+import { ProfilePanel } from "../components/ProfilePanel";
 import { SetupForm } from "../components/SetupForm";
 import { SpectrumPanel } from "../components/SpectrumPanel";
 import { api } from "../services/backend";
-import type { AppSettings, ChannelDescriptor, Profile } from "../services/types";
+import type { AppSettings, ChannelDescriptor } from "../services/types";
 import { SENSOR } from "../services/types";
 import { useBench } from "../stores/benchStore";
 import { liveBuffer } from "../stores/liveBuffer";
 import { aliasFrequency, movingAverage, notch } from "../utils/dsp";
 import { useTick } from "../utils/hooks";
-import { channelDisplay, channelLimitsSI, formatDuration } from "../utils/units";
+import { channelDisplay, channelLimitsSI, formatDuration, prettyChannelName } from "../utils/units";
 
 const COLORS: Record<number, string> = { [SENSOR.thrust]: "#3cb8c6", [SENSOR.torque]: "#f58518", [SENSOR.throttle]: "#b279a2" };
+/** Sensor type codes for the MPU6050 acceleration axes (`sensor_catalog` in defaults.json). */
+const ACCEL_SENSOR_TYPES = new Set([16, 17, 18, 19, 20, 21]);
 
 function channelLabel(channel: ChannelDescriptor, settings: AppSettings): string {
   const name = settings.channel_names[String(channel.id)] ?? channel.name;
-  return name.charAt(0).toUpperCase() + name.slice(1);
+  return settings.channel_names[String(channel.id)] ? name.charAt(0).toUpperCase() + name.slice(1) : prettyChannelName(name);
 }
 
 /** Large numeric readout of one channel, with its tare button. */
@@ -29,14 +34,14 @@ function Readout({ channel }: { channel: ChannelDescriptor }) {
   const { t } = useTranslation();
   useTick(200);
   const settings = useBench((s) => s.settings)!;
-  const profiles = useBench((s) => s.reference?.load_cell_profiles ?? []);
   const armed = useBench((s) => s.snapshot?.actuator === "armed");
   const run = useBench((s) => s.run);
   const [taring, setTaring] = useState(false);
+  const [checking, setChecking] = useState(false);
   const display = channelDisplay(channel.sensor_type, settings.units);
   const value = liveBuffer.recent(channel.id);
   const isLoadCell = channel.sensor_type <= 3;
-  const limits = channelLimitsSI(channel, settings, profiles);
+  const limits = channelLimitsSI(channel, settings);
 
   const tare = async () => {
     setTaring(true);
@@ -61,8 +66,12 @@ function Readout({ channel }: { channel: ChannelDescriptor }) {
         </p>
       )}
       {isLoadCell && (
-        <button disabled={armed || taring} onClick={() => void tare()}>{taring ? t("live.taring") : t("live.tare")}</button>
+        <div className="row tight">
+          <button disabled={armed || taring} onClick={() => void tare()}>{taring ? t("live.taring") : t("live.tare")}</button>
+          <button disabled={armed} onClick={() => setChecking(true)}>{t("check.open")}</button>
+        </div>
       )}
+      {checking && <CheckPointDialog channel={channel} onClose={() => setChecking(false)} />}
     </div>
   );
 }
@@ -72,10 +81,9 @@ function LiveChart({ channel }: { channel: ChannelDescriptor }) {
   const { t } = useTranslation();
   const tick = useTick(100);
   const settings = useBench((s) => s.settings)!;
-  const profiles = useBench((s) => s.reference?.load_cell_profiles ?? []);
   const { window_s, smoothing_samples, mains_filter } = settings.display;
   const display = channelDisplay(channel.sensor_type, settings.units);
-  const limits = channelLimitsSI(channel, settings, profiles);
+  const limits = channelLimitsSI(channel, settings);
 
   const data = useMemo(() => {
     const series = liveBuffer.window(channel.id, window_s);
@@ -115,24 +123,19 @@ function ThrottlePanel() {
   const settings = useBench((s) => s.settings)!;
   const run = useBench((s) => s.run);
   const [arming, setArming] = useState(false);
-  const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [profileName, setProfileName] = useState("");
   const [slider, setSlider] = useState(0);
+  const [slider2, setSlider2] = useState(0);
   const lastSent = useRef(0);
+  const lastSent2 = useRef(0);
 
   const armed = snapshot.actuator === "armed";
   const max = settings.safety.max_throttle;
+  const esc2Available = ((snapshot.device?.capabilities ?? 0) & 0x0004) !== 0;
 
-  useEffect(() => {
-    void api.builtinProfiles().then((list) => {
-      setProfiles(list);
-      setProfileName((current) => current || (list[0]?.name ?? ""));
-    });
-  }, [max]);
   // Whenever the output is not armed the slider goes back to zero, so arming
   // can never resume an old setpoint.
   useEffect(() => {
-    if (!armed) setSlider(0);
+    if (!armed) { setSlider(0); setSlider2(0); }
   }, [armed]);
   useEffect(() => {
     if (snapshot.profile) setSlider(snapshot.setpoint);
@@ -151,7 +154,15 @@ function ThrottlePanel() {
       void run(() => api.setThrottle(clamped));
     }
   };
-  const selected = profiles.find((p) => p.name === profileName);
+  const send2 = (value: number) => {
+    const clamped = Math.max(0, Math.min(max, value));
+    setSlider2(clamped);
+    const now = performance.now();
+    if (now - lastSent2.current > 50 || clamped === 0) {
+      lastSent2.current = now;
+      void run(() => api.setThrottle2(clamped));
+    }
+  };
   const canDrive = armed && !snapshot.profile;
 
   return (
@@ -165,6 +176,7 @@ function ThrottlePanel() {
         <span className="grow" />
         <span className="muted">{t("throttle.applied")}: <strong>{((snapshot.status?.throttle ?? 0) * 100).toFixed(1)} %</strong> · {snapshot.status?.pulse_us ?? 0} µs</span>
       </div>
+      {snapshot.status?.estop_loop_open && <p className="notice">{t("safety.physicalStopPressed")}</p>}
 
       <label className="slider" htmlFor="throttle-slider">
         <span>{t("throttle.setpoint")}: <strong>{(slider * 100).toFixed(1)} %</strong></span>
@@ -188,19 +200,26 @@ function ThrottlePanel() {
       </div>
       {!armed && <p className="muted small">{t("throttle.armFirst")}</p>}
 
-      <div className="row profile-row">
-        <SelectField id="profile" label={t("throttle.profile")} value={profileName} options={profiles.map((p) => ({ value: p.name, label: p.name }))} onChange={(v) => setProfileName(v ?? "")} />
-        {snapshot.profile ? (
-          <button className="primary" onClick={() => void api.abortProfile()}>{t("throttle.abort")}</button>
-        ) : (
-          <button disabled={!armed || !selected} onClick={() => selected && void run(() => api.runProfile(selected))}>{t("throttle.run")}</button>
-        )}
-      </div>
-      {snapshot.profile ? (
-        <p className="small">{t("throttle.running", { name: snapshot.profile.name, elapsed: formatDuration(snapshot.profile.elapsed_s), total: formatDuration(snapshot.profile.total_s) })}</p>
-      ) : (
-        selected && <p className="muted small">{selected.description}</p>
+      {esc2Available && (
+        <>
+          <label className="slider" htmlFor="throttle2-slider">
+            <span>{t("throttle.setpoint2")}: <strong>{(slider2 * 100).toFixed(1)} %</strong> · {t("throttle.applied2")}: <strong>{((snapshot.status?.throttle2 ?? 0) * 100).toFixed(1)} %</strong></span>
+            <input
+              id="throttle2-slider"
+              type="range"
+              min={0}
+              max={max}
+              step={0.005}
+              value={slider2}
+              disabled={!canDrive}
+              onChange={(e) => send2(e.target.valueAsNumber)}
+              onPointerUp={() => canDrive && void run(() => api.setThrottle2(slider2))}
+            />
+          </label>
+        </>
       )}
+
+      <ProfilePanel />
       {arming && <ArmDialog onClose={() => setArming(false)} />}
     </>
   );
@@ -261,7 +280,7 @@ function RecordingPanel() {
   );
 }
 
-function DisplayPanel({ showSpectrum, onToggleSpectrum }: { showSpectrum: boolean; onToggleSpectrum: (v: boolean) => void }) {
+function DisplayPanel() {
   const { t } = useTranslation();
   const settings = useBench((s) => s.settings)!;
   const save = useBench((s) => s.saveSettings);
@@ -271,12 +290,13 @@ function DisplayPanel({ showSpectrum, onToggleSpectrum }: { showSpectrum: boolea
       <SelectField id="d-window" label={t("live.window")} value={settings.display.window_s} options={[10, 20, 60, 120].map((s) => ({ value: s, label: t("live.seconds", { count: s }) }))} onChange={(v) => v && patch({ window_s: v })} />
       <SelectField id="d-smooth" label={t("live.smoothing")} value={settings.display.smoothing_samples} options={[1, 4, 8, 16].map((n) => ({ value: n, label: n === 1 ? t("live.off") : t("live.samples", { count: n }) }))} onChange={(v) => v && patch({ smoothing_samples: v })} />
       <SelectField id="d-mains" label={t("live.mains")} value={settings.display.mains_filter} options={[{ value: "off" as const, label: t("live.off") }, { value: "50" as const, label: "50 Hz" }, { value: "60" as const, label: "60 Hz" }]} onChange={(v) => v && patch({ mains_filter: v })} />
-      <label className="check"><input id="d-spectrum" type="checkbox" checked={showSpectrum} onChange={(e) => onToggleSpectrum(e.target.checked)} />{t("live.spectrum")}</label>
     </div>
   );
 }
 
-/** Live spectrum of the thrust channel over the displayed window. */
+/** Live spectrum of one channel over the displayed window. Always on: spectra are cheap to
+ * compute and the frequency content (vibration modes, resonance) is useful on every channel
+ * that has one, not just when explicitly turned on. */
 function LiveSpectrum({ channel }: { channel: ChannelDescriptor }) {
   const { t } = useTranslation();
   const tick = useTick(1000);
@@ -286,7 +306,8 @@ function LiveSpectrum({ channel }: { channel: ChannelDescriptor }) {
 
   return (
     <>
-      <p className="muted small">{t("live.spectrumOf", { name: channel.name, seconds: settings.display.window_s })}</p>
+      {/* The window length is already shown by the Display panel's own control; repeating it here was redundant. */}
+      <p className="muted small">{t("live.spectrumOf", { name: prettyChannelName(channel.name) })}</p>
       <SpectrumPanel series={series} color={COLORS[channel.sensor_type]} unit={display.unit} convert={display.convert} exportName={`${channel.name}_monitor`} />
     </>
   );
@@ -296,7 +317,6 @@ export function LiveView() {
   const { t } = useTranslation();
   const snapshot = useBench((s) => s.snapshot)!;
   const run = useBench((s) => s.run);
-  const [showSpectrum, setShowSpectrum] = useState(false);
   // `tick` drives the refresh so a channel's readout/chart appears as soon as it starts
   // streaming (e.g. throttle feedback only flows once armed) and drops out again once it
   // stops, instead of leaving an empty card and an empty chart in place.
@@ -307,7 +327,9 @@ export function LiveView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [tick, snapshot.channels],
   );
-  const thrust = channels.find((c) => c.sensor_type === SENSOR.thrust);
+  // Spectra worth showing live: thrust/torque (resonance) and every acceleration axis
+  // (vibration), always on rather than gated behind a checkbox.
+  const spectrumChannels = liveChannels.filter((c) => c.sensor_type <= 3 || ACCEL_SENSOR_TYPES.has(c.sensor_type));
 
   if (snapshot.connection.state !== "connected") {
     return (
@@ -323,12 +345,12 @@ export function LiveView() {
       <div className="live-main">
         <div className="readouts">{liveChannels.map((c) => <Readout key={c.id} channel={c} />)}</div>
         {liveChannels.map((c) => <LiveChart key={c.id} channel={c} />)}
-        {showSpectrum && thrust && <LiveSpectrum channel={thrust} />}
+        {spectrumChannels.map((c) => <LiveSpectrum key={c.id} channel={c} />)}
       </div>
       <aside className="live-side">
-        <Section title={t("throttle.title")}><ThrottlePanel /></Section>
-        <Section title={t("rec.title")}><RecordingPanel /></Section>
-        <Section title={t("live.display")}><DisplayPanel showSpectrum={showSpectrum} onToggleSpectrum={setShowSpectrum} /></Section>
+        <Section title={t("throttle.title")} icon={<GaugeIcon />}><ThrottlePanel /></Section>
+        <Section title={t("rec.title")} icon={<RecordDotIcon />}><RecordingPanel /></Section>
+        <Section title={t("live.display")} icon={<DisplayIcon />}><DisplayPanel /></Section>
       </aside>
     </div>
   );

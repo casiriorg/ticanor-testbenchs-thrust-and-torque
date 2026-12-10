@@ -3,13 +3,14 @@ import { useTranslation } from "react-i18next";
 
 import { CurveChart, SERIES_COLORS, type Curve } from "../components/CurveChart";
 import { Section, SelectField } from "../components/Fields";
+import { CurveIcon, EventsIcon, RecordingsIcon, SpectrumIcon, StatsIcon } from "../components/Icons";
 import { LineChart } from "../components/LineChart";
 import { SpectrumPanel } from "../components/SpectrumPanel";
 import { api, errorMessage } from "../services/backend";
 import type { ChannelSeries, CurvePoint, RecordingData, RecordingSummary, Stats } from "../services/types";
 import { useBench } from "../stores/benchStore";
 import { buildRecordingPdf, type ChartImage } from "../utils/pdf";
-import { channelDisplay, formatDuration } from "../utils/units";
+import { channelDisplay, formatDuration, prettyChannelName } from "../utils/units";
 
 const CHANNEL_COLORS: Record<string, string> = { thrust: "#3cb8c6", torque: "#f58518", throttle: "#b279a2" };
 
@@ -23,12 +24,48 @@ async function loadWithCurve(id: string): Promise<Loaded> {
   const by = (key: string) => data.channels.find((c) => c.key === key)?.series;
   const throttle = by("throttle");
   const thrust = by("thrust");
-  const curve = throttle && thrust && throttle.t.length > 0 ? await api.computeCurve(throttle, thrust, by("torque") ?? null) : [];
+  const curve = throttle && thrust && throttle.t.length > 0 ? await api.computeCurve(throttle, thrust, by("torque") ?? null, data.meta.events) : [];
   return { data, curve };
 }
 
 function label(summary: { motor: string; propeller: string; id: string }): string {
   return [summary.motor, summary.propeller].filter(Boolean).join(" · ") || summary.id;
+}
+
+/** "Save CSV as" dropdown: the plain CSV and the Tyto/RCbenchmark CSV are both just file
+ * formats to save the same recording as, so they share one button instead of two. */
+function SaveCsvMenu({ busy, onPlain, onTyto }: { busy: boolean; onPlain: () => void; onTyto: () => void }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (root.current && !root.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open]);
+
+  const pick = (fn: () => void) => {
+    setOpen(false);
+    fn();
+  };
+
+  return (
+    <div className="dropdown" ref={root}>
+      <button id="export-csv" type="button" aria-expanded={open} disabled={busy} onClick={() => setOpen((o) => !o)}>
+        {busy ? t("lib.exporting") : t("lib.exportCsv")}
+      </button>
+      {open && (
+        <div className="dropdown-menu" role="menu">
+          <button id="export-csv-plain" type="button" role="menuitem" onClick={() => pick(onPlain)}>{t("lib.exportCsvPlain")}</button>
+          <button id="export-tyto" type="button" role="menuitem" onClick={() => pick(onTyto)}>{t("lib.exportTyto")}</button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** One channel of a recording, drawn up to the replay cursor. */
@@ -41,13 +78,14 @@ function ReplayChart({ channel, cursor, recordingId }: { channel: ChannelSeries;
     return { x: channel.series.t.slice(0, n), y: channel.series.v.slice(0, n).map(display.convert) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [channel, cursor, units]);
-  const lines = useMemo(() => [{ label: channel.name, color: CHANNEL_COLORS[channel.key] ?? "#9aa", y: data.y }], [data, channel]);
+  const name = prettyChannelName(channel.name);
+  const lines = useMemo(() => [{ label: name, color: CHANNEL_COLORS[channel.key] ?? "#9aa", y: data.y }], [data, channel, name]);
   return (
     <LineChart
       x={data.x}
       lines={lines}
       height={channel.key === "throttle" ? 100 : 150}
-      yLabel={`${channel.name} (${display.unit})`}
+      yLabel={`${name} (${display.unit})`}
       exportName={`${recordingId}_${channel.key}`}
     />
   );
@@ -63,7 +101,8 @@ function Detail({ loaded }: { loaded: Loaded }) {
   const [speed, setSpeed] = useState(1);
   const [stats, setStats] = useState<Record<string, Stats | null>>({});
   const [spectrumKey, setSpectrumKey] = useState("thrust");
-  const [exporting, setExporting] = useState<"pdf" | "csv" | null>(null);
+  const [exporting, setExporting] = useState<"pdf" | "csv" | "tyto" | null>(null);
+  const [tytoVariant, setTytoVariant] = useState<"steady" | "continuous">("steady");
   const run = useBench((s) => s.run);
   const setError = useBench((s) => s.setError);
   const chartsRef = useRef<HTMLDivElement>(null);
@@ -104,7 +143,7 @@ function Detail({ loaded }: { loaded: Loaded }) {
       const canvases = chartsRef.current ? Array.from(chartsRef.current.querySelectorAll("canvas")) : [];
       const charts: ChartImage[] = shownChannels.map((c, i) => {
         const canvas = canvases[i];
-        return { name: c.name, dataUrl: canvas?.toDataURL("image/png") ?? "", width: canvas?.width || 1, height: canvas?.height || 1 };
+        return { name: prettyChannelName(c.name), dataUrl: canvas?.toDataURL("image/png") ?? "", width: canvas?.width || 1, height: canvas?.height || 1 };
       }).filter((c) => c.dataUrl !== "");
       const bytes = buildRecordingPdf(data, curve, stats, units, charts);
       await api.saveBytes(bytes, `${data.meta.id}.pdf`, "application/pdf", [{ name: "PDF", extensions: ["pdf"] }]);
@@ -119,12 +158,18 @@ function Detail({ loaded }: { loaded: Loaded }) {
     await run(() => api.exportRecordingCsv(data.meta.id, `${data.meta.id}.csv`));
     setExporting(null);
   };
+  const exportTyto = async () => {
+    setExporting("tyto");
+    await run(() => api.exportTytoCsv(data.meta.id, tytoVariant, `${data.meta.id}_tyto.csv`));
+    setExporting(null);
+  };
 
   return (
     <>
       <Section
         title={label({ motor: [data.setup.motor.brand, data.setup.motor.model].filter(Boolean).join(" "), propeller: data.setup.propeller.brand, id: data.meta.id })}
         aside={<span className="muted small">{new Date(data.meta.started_at).toLocaleString()} · {formatDuration(duration)} · {t(`state.${data.meta.state}`)}</span>}
+        icon={<RecordingsIcon />}
       >
         <div className="row tight">
           <button id="replay-play" onClick={() => { if (cursor >= duration) setCursor(0); setPlaying((p) => !p); }}>{playing ? t("lib.pause") : t("lib.play")}</button>
@@ -134,15 +179,22 @@ function Detail({ loaded }: { loaded: Loaded }) {
           <span className="mono">{formatDuration(cursor)} / {formatDuration(duration)}</span>
         </div>
         <div className="row tight">
+          <SelectField
+            id="tyto-variant"
+            label={t("lib.tytoVariant")}
+            value={tytoVariant}
+            options={[{ value: "steady", label: t("lib.tytoSteady") }, { value: "continuous", label: t("lib.tytoContinuous") }]}
+            onChange={(v) => v && setTytoVariant(v)}
+          />
           <span className="grow" />
           <button id="export-pdf" disabled={exporting !== null} onClick={() => void exportPdf()}>{exporting === "pdf" ? t("lib.exporting") : t("lib.exportPdf")}</button>
-          <button id="export-csv" disabled={exporting !== null} onClick={() => void exportCsv()}>{exporting === "csv" ? t("lib.exporting") : t("lib.exportCsv")}</button>
+          <SaveCsvMenu busy={exporting === "csv" || exporting === "tyto"} onPlain={() => void exportCsv()} onTyto={() => void exportTyto()} />
         </div>
         <div ref={chartsRef} style={{ display: "grid", gap: 8 }}>{shownChannels.map((c) => <ReplayChart key={c.key} channel={c} cursor={cursor} recordingId={data.meta.id} />)}</div>
       </Section>
 
       <div className="columns">
-        <Section title={t("lib.stats")}>
+        <Section title={t("lib.stats")} icon={<StatsIcon />}>
           <table>
             <thead><tr><th>{t("lib.channel")}</th><th className="n">{t("lib.mean")}</th><th className="n">{t("lib.std")}</th><th className="n">{t("lib.min")}</th><th className="n">{t("lib.max")}</th><th className="n">{t("lib.rate")}</th></tr></thead>
             <tbody>
@@ -152,7 +204,7 @@ function Detail({ loaded }: { loaded: Loaded }) {
                 const f = (v: number) => d.convert(v).toFixed(d.digits);
                 return (
                   <tr key={c.key}>
-                    <td>{c.name} ({d.unit})</td>
+                    <td>{prettyChannelName(c.name)} ({d.unit})</td>
                     {s ? <><td className="n">{f(s.mean)}</td><td className="n">{d.convert(s.std).toFixed(d.digits)}</td><td className="n">{f(s.min)}</td><td className="n">{f(s.max)}</td><td className="n">{s.rate_hz.toFixed(1)}</td></> : <td colSpan={5} className="muted">—</td>}
                   </tr>
                 );
@@ -160,7 +212,7 @@ function Detail({ loaded }: { loaded: Loaded }) {
             </tbody>
           </table>
         </Section>
-        <Section title={t("lib.events")}>
+        <Section title={t("lib.events")} icon={<EventsIcon />}>
           {data.meta.events.length === 0 ? <p className="muted">{t("lib.noEvents")}</p> : (
             <ul className="events">
               {data.meta.events.map((e, i) => <li key={i}><span className="mono">{formatDuration(e.t_s)}</span> <strong>{e.kind}</strong> {e.message}</li>)}
@@ -170,7 +222,7 @@ function Detail({ loaded }: { loaded: Loaded }) {
       </div>
 
       <div className="columns">
-        <Section title={t("lib.curve")}>
+        <Section title={t("lib.curve")} icon={<CurveIcon />}>
           {curve.length === 0 ? <p className="muted">{t("lib.noCurve")}</p> : (
             <table>
               <thead><tr><th className="n">{t("lib.throttle")} (%)</th><th className="n">{t("lib.thrust")} ({force.unit})</th><th className="n">±</th><th className="n">{t("lib.torque")} ({torque.unit})</th><th className="n">{t("lib.thrustPerTorque")}</th></tr></thead>
@@ -188,7 +240,7 @@ function Detail({ loaded }: { loaded: Loaded }) {
             </table>
           )}
         </Section>
-        <Section title={t("live.spectrum")} aside={<SelectField id="spectrum-channel" label={t("lib.spectrumChannel")} value={spectrumKey} options={data.channels.filter((c) => c.key !== "throttle").map((c) => ({ value: c.key, label: c.name }))} onChange={(v) => v && setSpectrumKey(v)} />}>
+        <Section title={t("live.spectrum")} icon={<SpectrumIcon />} aside={<SelectField id="spectrum-channel" label={t("lib.spectrumChannel")} value={spectrumKey} options={data.channels.filter((c) => c.key !== "throttle").map((c) => ({ value: c.key, label: prettyChannelName(c.name) }))} onChange={(v) => v && setSpectrumKey(v)} />}>
           <SpectrumPanel
             series={spectrumChannel?.series ?? null}
             color={CHANNEL_COLORS[spectrumKey] ?? "#9aa"}
@@ -203,21 +255,46 @@ function Detail({ loaded }: { loaded: Loaded }) {
 }
 
 /** Thrust and torque curves of several recordings on shared axes. */
-function Comparison({ items }: { items: { summary: RecordingSummary; loaded: Loaded }[] }) {
+interface ExternalCurve {
+  label: string;
+  points: CurvePoint[];
+}
+
+function Comparison({ items, externals, onAddExternal, onRemoveExternal }: {
+  items: { summary: RecordingSummary; loaded: Loaded }[];
+  externals: ExternalCurve[];
+  onAddExternal: () => void;
+  onRemoveExternal: (index: number) => void;
+}) {
   const { t } = useTranslation();
   const units = useBench((s) => s.settings)!.units;
   const force = channelDisplay(1, units);
   const torque = channelDisplay(2, units);
+  const series = [
+    ...items.map(({ summary, loaded }) => ({ label: label(summary), points: loaded.curve })),
+    ...externals.map((e) => ({ label: `${e.label} (${t("lib.external")})`, points: e.points })),
+  ];
   const build = (pick: (p: CurvePoint) => number | null): Curve[] =>
-    items.map(({ summary, loaded }, i) => ({
-      label: label(summary),
+    series.map(({ label, points }, i) => ({
+      label,
       color: SERIES_COLORS[i % SERIES_COLORS.length],
-      points: loaded.curve.map((p) => ({ x: p.throttle * 100, y: pick(p) })).filter((p): p is { x: number; y: number } => p.y !== null),
+      points: points.map((p) => ({ x: p.throttle * 100, y: pick(p) })).filter((p): p is { x: number; y: number } => p.y !== null),
     }));
 
   return (
-    <Section title={t("lib.compareTitle")}>
-      {items.every((i) => i.loaded.curve.length === 0) ? <p className="muted">{t("lib.noCurve")}</p> : (
+    <Section
+      title={t("lib.compareTitle")}
+      icon={<CurveIcon />}
+      aside={<button onClick={onAddExternal}>{t("lib.addExternalCsv")}</button>}
+    >
+      {externals.length > 0 && (
+        <ul className="chips">
+          {externals.map((e, i) => (
+            <li key={i} className="chip">{e.label} <button className="link" onClick={() => onRemoveExternal(i)}>{t("common.remove")}</button></li>
+          ))}
+        </ul>
+      )}
+      {series.every((s) => s.points.length === 0) ? <p className="muted">{t("lib.noCurve")}</p> : (
         <div className="columns three">
           <div><h4>{t("lib.thrustVsThrottle")}</h4><CurveChart curves={build((p) => force.convert(p.thrust_mean))} xLabel={`${t("lib.throttle")} (%)`} yLabel={force.unit} exportName="thrust_vs_throttle" /></div>
           <div><h4>{t("lib.torqueVsThrottle")}</h4><CurveChart curves={build((p) => (p.torque_mean === null ? null : torque.convert(p.torque_mean)))} xLabel={`${t("lib.throttle")} (%)`} yLabel={torque.unit} exportName="torque_vs_throttle" /></div>
@@ -238,6 +315,17 @@ export function RecordingsView() {
   const [checked, setChecked] = useState<string[]>([]);
   const [cache, setCache] = useState<Record<string, Loaded>>({});
   const [savingCsv, setSavingCsv] = useState(false);
+  const [externals, setExternals] = useState<ExternalCurve[]>([]);
+  const setError = useBench((s) => s.setError);
+
+  const addExternal = async () => {
+    try {
+      const result = await api.importExternalCsv();
+      if (result) setExternals((e) => [...e, result]);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
 
   const refresh = useCallback(async () => setList(await api.listRecordings()), []);
   useEffect(() => void refresh(), [refresh]);
@@ -283,8 +371,15 @@ export function RecordingsView() {
         </ul>
       </aside>
       <div className="library-detail">
-        {comparison.length >= 2 && <Comparison items={comparison} />}
-        {selected && cache[selected] ? <Detail loaded={cache[selected]} /> : comparison.length < 2 && <p className="muted empty">{t("lib.selectHint")}</p>}
+        {comparison.length + externals.length >= 2 && (
+          <Comparison
+            items={comparison}
+            externals={externals}
+            onAddExternal={() => void addExternal()}
+            onRemoveExternal={(i) => setExternals((e) => e.filter((_, j) => j !== i))}
+          />
+        )}
+        {selected && cache[selected] ? <Detail loaded={cache[selected]} /> : comparison.length + externals.length < 2 && <p className="muted empty">{t("lib.selectHint")}</p>}
       </div>
     </div>
   );

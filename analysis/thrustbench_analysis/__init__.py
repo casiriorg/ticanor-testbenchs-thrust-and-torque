@@ -17,9 +17,10 @@ from .dialogs import default_data_dir, pick_recording, pick_recordings
 from .io import Recording, list_recordings, load_recording
 from .metrics import describe, detect_plateaus, spectrum, throttle_curve
 from .plots import plot_comparison, plot_curve, plot_overview, plot_spectrum
+from .tyto import export_tyto, read_rcbenchmark_csv
 
 __all__ = [
-    "Recording", "default_data_dir", "describe", "detect_plateaus", "list_recordings", "load_recording",
+    "Recording", "default_data_dir", "describe", "detect_plateaus", "export_tyto", "list_recordings", "load_recording",
     "pick_recording", "pick_recordings", "plot_comparison", "plot_curve", "plot_overview", "plot_spectrum",
-    "spectrum", "throttle_curve",
+    "read_rcbenchmark_csv", "spectrum", "throttle_curve",
 ]

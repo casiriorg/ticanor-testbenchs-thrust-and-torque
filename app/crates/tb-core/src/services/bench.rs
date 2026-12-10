@@ -10,7 +10,7 @@
 //! connecting (several seconds while the board boots) and emergency stop,
 //! which uses its own handle so it can never wait for anything else.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -20,10 +20,9 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::Receiver;
 use serde::Serialize;
 
-use crate::actuators::mavlink::MavlinkDriver;
 use crate::actuators::{ManualDriver, NanoPwmDriver, ThrottleDriver};
 use crate::analysis::stats::{mean, std_dev};
-use crate::calibration::{reference_value, CalFit, CalPoint, ReferenceKind};
+use crate::calibration::{self, reference_value, CalFit, CalPoint, CheckPointResult, ReferenceKind};
 use crate::config::{defaults, AppSettings, SettingsStore};
 use crate::device::{start_session, LinkStats, SessionEvent, SessionHandle};
 use crate::domain::{ActuatorState, ChannelDescriptor, DeviceInfo, DeviceStatus, DriverKind, Sample};
@@ -99,6 +98,9 @@ pub struct ProfileStatus {
     pub name: String,
     pub elapsed_s: f64,
     pub total_s: f64,
+    pub segment_index: usize,
+    pub segment_kind: String,
+    pub measuring: bool,
 }
 
 /// Everything the UI needs to draw its state. Sent on change and at 5 Hz.
@@ -116,10 +118,14 @@ pub struct BenchSnapshot {
     pub actuator: Option<ActuatorState>,
     /// Throttle currently requested by the operator or the profile, 0..1.
     pub setpoint: f64,
+    /// ESC2's own setpoint, 0..1 (0 when not in use).
+    pub setpoint2: f64,
     pub recording: Option<RecordingStatus>,
     pub profile: Option<ProfileStatus>,
     /// Seconds since the last tare, if any was done this session.
     pub tare_age_s: Option<f64>,
+    /// Last one-point check per channel id, this session.
+    pub last_checks: BTreeMap<u8, CheckPointResult>,
     pub alarms: Vec<Alarm>,
 }
 
@@ -147,6 +153,11 @@ pub struct RawCapture {
 struct Capture {
     channel: u8,
     values: Vec<f64>,
+    /// The sibling thrust/torque channel, captured over the same window for
+    /// the cross-talk fit. Best effort: stays empty if that channel is not
+    /// streaming.
+    other_channel: Option<u8>,
+    other_values: Vec<f64>,
 }
 
 struct Connection {
@@ -177,8 +188,17 @@ struct Inner {
     driver_options: Vec<DriverOption>,
     setpoint: f64,
     last_sent_setpoint: Option<(f64, Instant)>,
+    setpoint2: f64,
+    last_sent_setpoint2: Option<(f64, Instant)>,
+    last_checks: BTreeMap<u8, CheckPointResult>,
     recorder: Option<Recorder>,
     profile: Option<(Profile, Instant)>,
+    /// `(segment_index, measuring)` as of the last tick, to emit
+    /// `segment_start`/`measure_start`/`measure_end` only on change.
+    profile_last_tick: Option<(usize, bool)>,
+    /// Set once per profile run the first time the supervisor has to clip
+    /// its setpoint, so `profile_rate_limited` is logged only once.
+    profile_rate_limited: bool,
     capture: Option<Capture>,
     latest_t: f64,
     lost_at: Option<Instant>,
@@ -240,11 +260,23 @@ impl Inner {
     /// every automatic cut-off; `disarm` decides whether to also disarm.
     fn cut_throttle(&mut self, disarm: bool) {
         self.setpoint = 0.0;
-        self.profile = None;
+        self.setpoint2 = 0.0;
+        if self.profile.take().is_some() {
+            if let Some(recorder) = self.recorder.as_mut() {
+                recorder.mark_event("profile_abort", "Profile aborted: throttle cut");
+            }
+        }
+        self.profile_last_tick = None;
+        self.profile_rate_limited = false;
         self.last_sent_setpoint = None;
+        self.last_sent_setpoint2 = None;
         self.supervisor.on_zeroed();
         if let Some(driver) = self.driver.as_mut() {
-            let result = if disarm { driver.disarm() } else { driver.set_throttle(0.0) };
+            let result = if disarm {
+                driver.disarm()
+            } else {
+                driver.set_throttle(0, 0.0).and_then(|()| driver.set_throttle(1, 0.0))
+            };
             if result.is_err() {
                 // The polite way failed: use the one that cannot fail.
                 driver.estop();
@@ -272,6 +304,7 @@ impl Inner {
             driver_options: self.driver_options.clone(),
             actuator: self.actuator_state(),
             setpoint: self.setpoint,
+            setpoint2: self.setpoint2,
             recording: self.recorder.as_ref().map(|r| RecordingStatus {
                 id: r.id().to_string(),
                 path: r.dir().to_string_lossy().into_owned(),
@@ -279,12 +312,19 @@ impl Inner {
                 rows: r.rows(),
                 dropped_rows: r.dropped_rows(),
             }),
-            profile: self.profile.as_ref().map(|(p, started)| ProfileStatus {
-                name: p.name.clone(),
-                elapsed_s: started.elapsed().as_secs_f64(),
-                total_s: p.total_duration(),
+            profile: self.profile.as_ref().map(|(p, started)| {
+                let tick = p.eval(started.elapsed().as_secs_f64());
+                ProfileStatus {
+                    name: p.name.clone(),
+                    elapsed_s: started.elapsed().as_secs_f64(),
+                    total_s: p.total_duration(),
+                    segment_index: tick.map(|t| t.segment_index).unwrap_or_default(),
+                    segment_kind: tick.map(|t| t.segment_kind.to_string()).unwrap_or_default(),
+                    measuring: tick.is_some_and(|t| t.measuring),
+                }
             }),
             tare_age_s: self.tare_at.map(|t| t.elapsed().as_secs_f64()),
+            last_checks: self.last_checks.clone(),
             alarms: self.alarms.iter().cloned().collect(),
         }
     }
@@ -299,34 +339,46 @@ impl Inner {
                 Ok(Box::new(NanoPwmDriver::new(connection.session.clone())))
             }
             DriverKind::Manual => Ok(Box::new(ManualDriver)),
-            DriverKind::Mavlink => {
-                let port = self
-                    .driver_options
-                    .iter()
-                    .find(|o| o.kind == DriverKind::Mavlink && o.available)
-                    .map(|o| o.detail.clone())
-                    .ok_or_else(|| Error::Invalid("no flight controller was detected".into()))?;
-                Ok(Box::new(MavlinkDriver::connect(&port)?))
-            }
         }
     }
 }
 
-fn driver_options(device: &DeviceInfo, ports: &[PortCandidate]) -> Vec<DriverOption> {
+/// Appends one line to `<dir>/checks.csv`, creating the file and its header
+/// if needed. Used when a one-point check runs with nothing recording.
+fn append_check_log(dir: &std::path::Path, result: &CheckPointResult) -> std::io::Result<()> {
+    use std::io::Write;
+    std::fs::create_dir_all(dir)?;
+    let path = dir.join("checks.csv");
+    let is_new = !path.exists();
+    let mut file = std::fs::OpenOptions::new().create(true).append(true).open(path)?;
+    if is_new {
+        writeln!(file, "time,channel,mass_g,geometry,reference,reading,difference,difference_pct,tolerance_pct,pass,cal_time")?;
+    }
+    writeln!(
+        file,
+        "{},{},{},{},{},{},{},{},{},{},{}",
+        result.time,
+        result.channel,
+        result.mass_g,
+        result.geometry,
+        result.reference,
+        result.reading,
+        result.difference,
+        result.difference_pct,
+        result.tolerance_pct,
+        result.pass,
+        result.cal_time
+    )
+}
+
+fn driver_options(device: &DeviceInfo) -> Vec<DriverOption> {
     let has_pwm = device.capabilities & capability::PWM_ACTUATOR != 0;
-    let flight_controller = ports.iter().find(|p| p.role == PortRole::FlightController);
     vec![
         DriverOption {
             kind: DriverKind::NanoPwm,
             available: has_pwm,
             detail: if has_pwm { "D9".into() } else { "not supported by this firmware".into() },
             experimental: false,
-        },
-        DriverOption {
-            kind: DriverKind::Mavlink,
-            available: flight_controller.is_some(),
-            detail: flight_controller.map(|p| p.port.clone()).unwrap_or_default(),
-            experimental: true,
         },
         DriverOption { kind: DriverKind::Manual, available: true, detail: String::new(), experimental: false },
     ]
@@ -370,8 +422,13 @@ impl Bench {
             driver_options: Vec::new(),
             setpoint: 0.0,
             last_sent_setpoint: None,
+            setpoint2: 0.0,
+            last_sent_setpoint2: None,
+            last_checks: BTreeMap::new(),
             recorder: None,
             profile: None,
+            profile_last_tick: None,
+            profile_rate_limited: false,
             capture: None,
             latest_t: 0.0,
             lost_at: None,
@@ -491,7 +548,7 @@ impl Bench {
                     Some(lost_at) if inner.latest_t > 0.0 => inner.latest_t + lost_at.elapsed().as_secs_f64(),
                     _ => 0.0,
                 };
-                inner.driver_options = driver_options(&device, &if simulator { Vec::new() } else { list_ports() });
+                inner.driver_options = driver_options(&device);
                 let defaults_loaded = device.defaults_loaded;
                 inner.connection = Some(Connection { session, events, simulated: simulator, device, time_offset });
                 inner.connection_state = ConnectionState::Connected { port };
@@ -549,8 +606,12 @@ impl Bench {
                         if sample.channel == THROTTLE_CHANNEL && !board_owns_throttle {
                             continue;
                         }
-                        if let Some(capture) = inner.capture.as_mut().filter(|c| c.channel == sample.channel) {
-                            capture.values.push(sample.raw as f64);
+                        if let Some(capture) = inner.capture.as_mut() {
+                            if capture.channel == sample.channel {
+                                capture.values.push(sample.raw as f64);
+                            } else if capture.other_channel == Some(sample.channel) {
+                                capture.other_values.push(sample.raw as f64);
+                            }
                         }
                         if armed {
                             let sensor_type = inner
@@ -578,6 +639,7 @@ impl Bench {
                     let previous = inner.status.as_ref().map(|s| s.actuator);
                     if status.actuator == ActuatorState::Failsafe && previous != Some(ActuatorState::Failsafe) {
                         inner.setpoint = 0.0;
+                        inner.setpoint2 = 0.0;
                         inner.profile = None;
                         inner.supervisor.on_zeroed();
                         alarms.push(inner.alarm(AlarmLevel::Critical, "device_failsafe", "The board stopped the motor because it lost contact with this application. Disarm to reset."));
@@ -615,8 +677,10 @@ impl Bench {
         inner.assumed = None;
         inner.driver = None; // rebuilt, disarmed, after reconnecting
         inner.setpoint = 0.0;
+        inner.setpoint2 = 0.0;
         inner.profile = None;
         inner.last_sent_setpoint = None;
+        inner.last_sent_setpoint2 = None;
         inner.capture = None;
         inner.supervisor.on_zeroed();
         inner.lost_at = Some(Instant::now());
@@ -642,6 +706,7 @@ impl Bench {
         }
         if !inner.is_armed() {
             inner.last_sent_setpoint = None;
+            inner.last_sent_setpoint2 = None;
             return;
         }
 
@@ -652,27 +717,79 @@ impl Bench {
             return;
         }
 
-        // Profile playback overrides the manual setpoint.
+        // Profile playback overrides the manual setpoint for both outputs.
         if let Some((profile, started)) = inner.profile.as_ref() {
-            match profile.setpoint_at(started.elapsed().as_secs_f64()) {
-                Some(value) => inner.setpoint = value,
+            let elapsed = started.elapsed().as_secs_f64();
+            match profile.eval(elapsed) {
+                Some(tick) => {
+                    inner.setpoint = tick.esc1;
+                    inner.setpoint2 = tick.esc2.unwrap_or(0.0);
+                    let previous = inner.profile_last_tick;
+                    inner.profile_last_tick = Some((tick.segment_index, tick.measuring));
+                    if previous.map(|(i, _)| i) != Some(tick.segment_index) {
+                        if let Some(recorder) = inner.recorder.as_mut() {
+                            recorder.mark_event("segment_start", &format!("segment {} ({})", tick.segment_index + 1, tick.segment_kind));
+                        }
+                    }
+                    if previous.is_some_and(|(_, measuring)| measuring != tick.measuring) {
+                        if let Some(recorder) = inner.recorder.as_mut() {
+                            recorder.mark_event(if tick.measuring { "measure_start" } else { "measure_end" }, &format!("segment {}", tick.segment_index + 1));
+                        }
+                    }
+                }
                 None => {
+                    let name = profile.name.clone();
                     inner.setpoint = 0.0;
+                    inner.setpoint2 = 0.0;
                     inner.profile = None;
-                    alarms.push(inner.alarm(AlarmLevel::Info, "profile_done", "The throttle profile finished."));
+                    inner.profile_last_tick = None;
+                    inner.profile_rate_limited = false;
+                    if let Some(recorder) = inner.recorder.as_mut() {
+                        recorder.mark_event("profile_end", &format!("Profile '{name}' finished"));
+                    }
+                    alarms.push(inner.alarm(AlarmLevel::Info, "profile_done", format!("The throttle profile '{name}' finished.")));
                 }
             }
         }
 
         let shaped = inner.supervisor.shape_setpoint(inner.setpoint, now);
+        if inner.profile.is_some() && !inner.profile_rate_limited && (shaped - inner.setpoint).abs() > 1e-3 {
+            inner.profile_rate_limited = true;
+            if let Some(recorder) = inner.recorder.as_mut() {
+                recorder.mark_event("profile_rate_limited", "The supervisor clipped the profile's ESC1 setpoint");
+            }
+        }
         let stale = inner.last_sent_setpoint.map_or(true, |(value, at)| (value - shaped).abs() > 1e-4 || at.elapsed() >= SETPOINT_REFRESH);
         if stale {
-            let result = inner.driver.as_mut().map(|d| d.set_throttle(shaped));
+            let result = inner.driver.as_mut().map(|d| d.set_throttle(0, shaped));
             match result {
                 Some(Ok(())) => inner.last_sent_setpoint = Some((shaped, now)),
                 Some(Err(e)) => {
                     inner.cut_throttle(true);
                     alarms.push(inner.alarm(AlarmLevel::Critical, "throttle_rejected", format!("The throttle command failed: {e}. Throttle cut.")));
+                    return;
+                }
+                None => {}
+            }
+        }
+
+        // ESC2: same shaping and refresh rule. A running profile drives
+        // `setpoint2` itself through the segment's `esc2` mode.
+        let shaped2 = inner.supervisor.shape_setpoint2(inner.setpoint2, now);
+        if inner.profile.is_some() && !inner.profile_rate_limited && (shaped2 - inner.setpoint2).abs() > 1e-3 {
+            inner.profile_rate_limited = true;
+            if let Some(recorder) = inner.recorder.as_mut() {
+                recorder.mark_event("profile_rate_limited", "The supervisor clipped the profile's ESC2 setpoint");
+            }
+        }
+        let stale2 = inner.last_sent_setpoint2.map_or(true, |(value, at)| (value - shaped2).abs() > 1e-4 || at.elapsed() >= SETPOINT_REFRESH);
+        if stale2 {
+            let result = inner.driver.as_mut().map(|d| d.set_throttle(1, shaped2));
+            match result {
+                Some(Ok(())) => inner.last_sent_setpoint2 = Some((shaped2, now)),
+                Some(Err(e)) => {
+                    inner.cut_throttle(true);
+                    alarms.push(inner.alarm(AlarmLevel::Critical, "throttle_rejected", format!("ESC2's throttle command failed: {e}. Throttle cut.")));
                 }
                 None => {}
             }
@@ -760,6 +877,7 @@ impl Bench {
         inner.driver = Some(driver);
         inner.driver_kind = Some(kind);
         inner.setpoint = 0.0;
+        inner.setpoint2 = 0.0;
         inner.dirty = true;
         Ok(())
     }
@@ -778,6 +896,7 @@ impl Bench {
         };
         inner.supervisor.check_arm(&pre)?;
         inner.setpoint = 0.0;
+        inner.setpoint2 = 0.0;
         inner.profile = None;
         inner.driver.as_mut().ok_or(Error::NotConnected)?.arm()?;
         inner.supervisor.on_armed(Instant::now());
@@ -792,8 +911,10 @@ impl Bench {
     pub fn disarm(&self) -> Result<()> {
         let mut inner = self.lock();
         inner.setpoint = 0.0;
+        inner.setpoint2 = 0.0;
         inner.profile = None;
         inner.last_sent_setpoint = None;
+        inner.last_sent_setpoint2 = None;
         inner.supervisor.on_zeroed();
         inner.dirty = true;
         let result = match inner.driver.as_mut() {
@@ -825,6 +946,24 @@ impl Bench {
         Ok(())
     }
 
+    /// Same as `set_throttle`, for ESC2. Rejected the same way while
+    /// disarmed or while a profile runs; the profile does not drive ESC2 yet.
+    pub fn set_throttle2(&self, fraction: f64) -> Result<()> {
+        let mut inner = self.lock();
+        if !inner.is_armed() {
+            return Err(Error::Safety("arm the output first".into()));
+        }
+        if inner.profile.is_some() {
+            return Err(Error::Safety("a profile is running; abort it to take manual control".into()));
+        }
+        if !fraction.is_finite() {
+            return Err(Error::Invalid("throttle must be a number".into()));
+        }
+        inner.setpoint2 = fraction.clamp(0.0, inner.supervisor.limits().max_throttle);
+        inner.supervisor.note_ui_alive(Instant::now());
+        Ok(())
+    }
+
     /// Emergency stop. Always succeeds, from any state, and never waits for
     /// the main state lock before stopping the motor.
     pub fn estop(&self) {
@@ -837,8 +976,10 @@ impl Bench {
                 driver.estop();
             }
             inner.setpoint = 0.0;
+            inner.setpoint2 = 0.0;
             inner.profile = None;
             inner.last_sent_setpoint = None;
+            inner.last_sent_setpoint2 = None;
             inner.supervisor.on_zeroed();
             inner.assume(ActuatorState::EStop);
             inner.alarm(AlarmLevel::Critical, "estop", "Emergency stop pressed. Clear it to arm again.")
@@ -870,15 +1011,27 @@ impl Bench {
         self.lock().supervisor.note_ui_alive(Instant::now());
     }
 
+    fn esc2_available(inner: &Inner) -> bool {
+        inner.connection.as_ref().is_some_and(|c| c.device.capabilities & capability::PWM2 != 0)
+    }
+
     pub fn run_profile(&self, profile: Profile) -> Result<()> {
         let mut inner = self.lock();
         if !inner.is_armed() {
             return Err(Error::Safety("arm the output first".into()));
         }
-        profile.validate(inner.supervisor.limits().max_throttle)?;
+        let limits = inner.supervisor.limits();
+        profile.validate(limits.max_throttle, limits.max_rise_per_s, Self::esc2_available(&inner))?;
         if let Some(recorder) = inner.recorder.as_mut() {
             recorder.mark_event("profile_start", &profile.name);
+            recorder.set_profile(profile.clone());
         }
+        // Best-effort countdown; a buzzer-less or disconnected board just skips it.
+        if let Some(connection) = inner.connection.as_ref() {
+            let _ = connection.session.beep(3, 150, 850);
+        }
+        inner.profile_last_tick = None;
+        inner.profile_rate_limited = false;
         inner.profile = Some((profile, Instant::now()));
         inner.dirty = true;
         Ok(())
@@ -889,6 +1042,9 @@ impl Bench {
         let mut inner = self.lock();
         if inner.profile.take().is_some() {
             inner.setpoint = 0.0;
+            inner.setpoint2 = 0.0;
+            inner.profile_last_tick = None;
+            inner.profile_rate_limited = false;
             if let Some(recorder) = inner.recorder.as_mut() {
                 recorder.mark_event("profile_abort", "Profile aborted by the operator");
             }
@@ -897,7 +1053,69 @@ impl Bench {
     }
 
     pub fn builtin_profiles(&self) -> Vec<Profile> {
-        Profile::builtins(self.lock().supervisor.limits().max_throttle)
+        Profile::templates(self.lock().supervisor.limits().max_throttle)
+    }
+
+    pub fn validate_profile(&self, profile: &Profile) -> Result<()> {
+        let inner = self.lock();
+        let limits = inner.supervisor.limits();
+        profile.validate(limits.max_throttle, limits.max_rise_per_s, Self::esc2_available(&inner))
+    }
+
+    fn profiles_dir(&self) -> PathBuf {
+        self.lock().data_dir().join("profiles")
+    }
+
+    /// Sanitizes a profile name into a safe file stem (letters, digits,
+    /// space, dash and underscore only; everything else becomes `_`).
+    fn profile_file_stem(name: &str) -> String {
+        let cleaned: String = name
+            .trim()
+            .chars()
+            .map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { '_' })
+            .collect();
+        if cleaned.trim().is_empty() {
+            "profile".into()
+        } else {
+            cleaned.trim().to_string()
+        }
+    }
+
+    pub fn list_profiles(&self) -> Result<Vec<Profile>> {
+        let dir = self.profiles_dir();
+        if !dir.exists() {
+            return Ok(Vec::new());
+        }
+        let mut profiles = Vec::new();
+        for entry in std::fs::read_dir(&dir).map_err(Error::Io)? {
+            let entry = entry.map_err(Error::Io)?;
+            if entry.path().extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let text = std::fs::read_to_string(entry.path()).map_err(Error::Io)?;
+            match crate::profile::parse_profile_file(&text) {
+                Ok(profile) => profiles.push(profile),
+                Err(e) => log::warn!("skipping unreadable profile {}: {e}", entry.path().display()),
+            }
+        }
+        profiles.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(profiles)
+    }
+
+    pub fn save_profile(&self, profile: &Profile) -> Result<()> {
+        let dir = self.profiles_dir();
+        std::fs::create_dir_all(&dir).map_err(Error::Io)?;
+        let path = dir.join(format!("{}.json", Self::profile_file_stem(&profile.name)));
+        let text = serde_json::to_string_pretty(profile).map_err(|e| Error::Invalid(e.to_string()))?;
+        std::fs::write(path, text).map_err(Error::Io)
+    }
+
+    pub fn delete_profile(&self, name: &str) -> Result<()> {
+        let path = self.profiles_dir().join(format!("{}.json", Self::profile_file_stem(name)));
+        if path.exists() {
+            std::fs::remove_file(path).map_err(Error::Io)?;
+        }
+        Ok(())
     }
 
     // ----------------------------------------------------- device settings
@@ -948,9 +1166,13 @@ impl Bench {
         self.refresh_channels(&session)
     }
 
-    /// Writes the nominal scale of a catalogued load cell to a channel.
-    /// The channel is marked uncalibrated until a real calibration is done.
-    pub fn apply_load_cell_profile(&self, channel: u8, profile_id: &str, torque_arm_mm: Option<f64>) -> Result<()> {
+    /// Writes the nominal scale for a load cell type and rated capacity to a
+    /// channel. The channel is marked uncalibrated until a real calibration
+    /// is done.
+    pub fn apply_load_cell_profile(&self, channel: u8, profile_id: &str, capacity_kg: f64, torque_arm_mm: Option<f64>) -> Result<()> {
+        if capacity_kg <= 0.0 {
+            return Err(Error::Invalid("the rated capacity must be greater than zero".into()));
+        }
         let profile = defaults()
             .load_cell_profiles
             .iter()
@@ -958,7 +1180,7 @@ impl Bench {
             .ok_or_else(|| Error::Invalid(format!("unknown load cell profile {profile_id}")))?;
         let session = self.session()?;
         let descriptor = session.channels().into_iter().find(|c| c.id == channel).ok_or_else(|| Error::Invalid("unknown channel".into()))?;
-        let mut scale = profile.nominal_counts_per_newton(descriptor.gain.max(64), 9.80665);
+        let mut scale = profile.nominal_counts_per_newton(descriptor.gain.max(64), 9.80665, capacity_kg);
         if descriptor.sensor_type == sensor::LOAD_CELL_TORQUE {
             let arm = torque_arm_mm.filter(|a| *a > 0.0).ok_or_else(|| Error::Invalid("the torque arm length is required".into()))?;
             scale /= arm * 1e-3;
@@ -971,6 +1193,14 @@ impl Bench {
     /// Averages a channel's raw reading for `seconds`. Blocks the caller,
     /// not the tick thread.
     pub fn capture_raw(&self, channel: u8, seconds: f64) -> Result<RawCapture> {
+        Ok(self.capture_raw_with_other(channel, None, seconds)?.0)
+    }
+
+    /// Same as `capture_raw`, and also averages `other` (the sibling
+    /// thrust/torque channel) over the same window, for the cross-talk fit.
+    /// `other`'s mean is `None` when it produced too few samples: a missing
+    /// sibling channel must not fail the main capture.
+    fn capture_raw_with_other(&self, channel: u8, other: Option<u8>, seconds: f64) -> Result<(RawCapture, Option<f64>)> {
         {
             let mut inner = self.lock();
             if inner.connection.is_none() {
@@ -979,14 +1209,15 @@ impl Bench {
             if inner.capture.is_some() {
                 return Err(Error::Invalid("another capture is in progress".into()));
             }
-            inner.capture = Some(Capture { channel, values: Vec::new() });
+            inner.capture = Some(Capture { channel, values: Vec::new(), other_channel: other, other_values: Vec::new() });
         }
         thread::sleep(Duration::from_secs_f64(seconds.clamp(0.2, 30.0)));
         let capture = self.lock().capture.take().ok_or(Error::NotConnected)?;
         if capture.values.len() < 5 {
             return Err(Error::Invalid("the channel produced too few samples; is it enabled?".into()));
         }
-        Ok(RawCapture { mean: mean(&capture.values), std: std_dev(&capture.values), samples: capture.values.len() })
+        let other_mean = (capture.other_values.len() >= 5).then(|| mean(&capture.other_values));
+        Ok((RawCapture { mean: mean(&capture.values), std: std_dev(&capture.values), samples: capture.values.len() }, other_mean))
     }
 
     /// Zeroes a channel at the current load. Refused while armed: a tare
@@ -1016,18 +1247,22 @@ impl Bench {
             let inner = self.lock();
             (inner.settings.gravity, inner.settings.calibration.clone())
         };
-        let capture = self.capture_raw(channel, options.capture_seconds)?;
+        let other_channel = if channel == 1 { 2 } else { 1 };
+        let (capture, other_raw_mean) = self.capture_raw_with_other(channel, Some(other_channel), options.capture_seconds)?;
         Ok(CalPoint {
             mass_g,
             reference: reference_value(kind, mass_g, gravity, &options),
             raw_mean: capture.mean,
             raw_std: capture.std,
             samples: capture.samples,
+            other_raw_mean,
         })
     }
 
     /// Writes a fitted calibration to the board and saves it to EEPROM.
-    pub fn apply_calibration(&self, channel: u8, fit: &CalFit) -> Result<()> {
+    /// `points` (the same ones `fit` came from) carry the sibling channel's
+    /// readings used for the cross-talk fit.
+    pub fn apply_calibration(&self, channel: u8, fit: &CalFit, points: &[CalPoint]) -> Result<()> {
         if self.lock().is_armed() {
             return Err(Error::Safety("disarm before calibrating".into()));
         }
@@ -1039,8 +1274,88 @@ impl Bench {
         session.set_param(channel, channel_field::CAL_TIME, now.to_le_bytes())?;
         session.save_config()?;
         self.refresh_channels(&session)?;
-        self.lock().tare_at = Some(Instant::now());
+        let other_channel = if channel == 1 { 2 } else { 1 };
+        let other_descriptor = session.channels().into_iter().find(|c| c.id == other_channel);
+        let mut inner = self.lock();
+        inner.tare_at = Some(Instant::now());
+        let mut settings = inner.settings.clone();
+        settings.channel_nonlinearity_pct.insert(channel.to_string(), fit.nonlinearity_pct);
+        if let Some(other) = other_descriptor {
+            if let Some(slope) = calibration::fit_crosstalk(points, other.offset, other.scale, other.invert) {
+                settings.crosstalk.date = now;
+                if channel == 1 {
+                    settings.crosstalk.c_qt = slope;
+                    settings.crosstalk.thrust_cal_date = now;
+                } else if channel == 2 {
+                    settings.crosstalk.c_tq = slope;
+                    settings.crosstalk.torque_cal_date = now;
+                }
+            }
+        }
+        if let Err(e) = inner.settings_store.save(&settings) {
+            log::warn!("could not persist the channel's non-linearity and cross-talk: {e}");
+        } else {
+            inner.settings = settings;
+        }
         Ok(())
+    }
+
+    /// Hangs a known mass and compares the reading with the reference,
+    /// without changing the channel's calibration. Refused while armed.
+    pub fn check_point(&self, channel: u8, mass_g: f64, geometry: Option<f64>) -> Result<CheckPointResult> {
+        if self.lock().is_armed() {
+            return Err(Error::Safety("disarm before checking a point".into()));
+        }
+        let session = self.session()?;
+        let descriptor = session.channels().into_iter().find(|c| c.id == channel).ok_or_else(|| Error::Invalid("unknown channel".into()))?;
+        let kind = if descriptor.sensor_type == sensor::LOAD_CELL_TORQUE { ReferenceKind::Torque } else { ReferenceKind::Thrust };
+        let (gravity, options, tolerance_pct, seconds, nonlinearity_pct) = {
+            let inner = self.lock();
+            (
+                inner.settings.gravity,
+                inner.settings.calibration.clone(),
+                inner.settings.check_tolerance_pct,
+                inner.settings.calibration.capture_seconds,
+                inner.settings.channel_nonlinearity_pct.get(&channel.to_string()).copied().unwrap_or(0.0),
+            )
+        };
+        let geometry = geometry.unwrap_or(if matches!(kind, ReferenceKind::Torque) { options.torque_arm_mm } else { options.force_ratio });
+        let capture = self.capture_raw(channel, seconds)?;
+        let result = calibration::check_point(
+            channel,
+            kind,
+            mass_g,
+            geometry,
+            gravity,
+            descriptor.offset,
+            descriptor.scale,
+            descriptor.invert,
+            descriptor.cal_time,
+            capture.mean,
+            capture.std,
+            tolerance_pct.max(nonlinearity_pct),
+        );
+
+        let message = format!(
+            "channel {channel}: {} g -> reference {:.4}, reading {:.4}, difference {:.2} % ({})",
+            mass_g,
+            result.reference,
+            result.reading,
+            result.difference_pct,
+            if result.pass { "pass" } else { "fail" }
+        );
+        let mut inner = self.lock();
+        if let Some(recorder) = inner.recorder.as_mut() {
+            recorder.mark_event("check_point", &message);
+        } else {
+            let dir = inner.data_dir().join("logs");
+            if let Err(e) = append_check_log(&dir, &result) {
+                log::warn!("could not write the check-point log: {e}");
+            }
+        }
+        inner.last_checks.insert(channel, result.clone());
+        inner.dirty = true;
+        Ok(result)
     }
 
     // ------------------------------------------------------------ settings
@@ -1076,6 +1391,7 @@ impl Bench {
             channel_names: inner.settings.channel_names.clone(),
             app_version: inner.app_version.clone(),
             gravity: inner.settings.gravity,
+            crosstalk: inner.settings.crosstalk,
         };
         let driver = inner.driver.as_ref().map_or(DriverKind::Manual, |d| d.kind());
         let recorder = Recorder::start(&options, &setup, Some(connection.device.clone()), &connection.session.channels(), driver)?;

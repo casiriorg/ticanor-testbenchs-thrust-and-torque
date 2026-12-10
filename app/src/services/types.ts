@@ -1,7 +1,7 @@
 // Data shapes exchanged with the Rust core. They mirror the `serde` output
 // of the types in app/crates/tb-core; keep both sides in sync.
 
-export type DriverKind = "nano_pwm" | "mavlink" | "manual";
+export type DriverKind = "nano_pwm" | "manual";
 export type ActuatorState = "disarmed" | "armed" | "e_stop" | "failsafe";
 
 export type ConnectionState =
@@ -35,19 +35,28 @@ export interface DeviceInfo {
   defaults_loaded: boolean;
 }
 
+export type EstopCause = "command" | "over_current" | "under_voltage" | "stop_loop" | "pm_lost";
+
 export interface DeviceStatus {
   actuator: ActuatorState;
   streaming: boolean;
   config_dirty: boolean;
   defaults_loaded: boolean;
   tx_overflow: boolean;
+  pm_present: boolean;
+  estop_loop_open: boolean;
   throttle: number;
   pulse_us: number;
+  throttle2: number;
+  pulse_us2: number;
   tx_dropped: number;
   crc_errors: number;
   loop_max_us: number;
   watchdog_trips: number;
+  estop_cause: EstopCause | null;
   uptime_ms: number;
+  last_voltage_mv: number;
+  last_current_ma: number;
 }
 
 export interface LinkStats {
@@ -85,6 +94,9 @@ export interface ProfileStatus {
   name: string;
   elapsed_s: number;
   total_s: number;
+  segment_index: number;
+  segment_kind: string;
+  measuring: boolean;
 }
 
 export interface BenchSnapshot {
@@ -98,9 +110,12 @@ export interface BenchSnapshot {
   driver_options: DriverOption[];
   actuator: ActuatorState | null;
   setpoint: number;
+  setpoint2: number;
   recording: RecordingStatus | null;
   profile: ProfileStatus | null;
   tare_age_s: number | null;
+  /** Last one-point check per channel id (as a string), this session. */
+  last_checks: Record<string, CheckPointResult>;
   alarms: Alarm[];
 }
 
@@ -139,6 +154,14 @@ export interface Spectrum {
   segments: number;
 }
 
+export interface Spectrogram {
+  /** Slice centres, seconds since the series' first sample. */
+  times: number[];
+  freq_hz: number[];
+  /** `matrix[sliceIndex][freqIndex]`. */
+  matrix: number[][];
+}
+
 export interface CurvePoint {
   throttle: number;
   t0: number;
@@ -151,16 +174,29 @@ export interface CurvePoint {
   samples: number;
 }
 
-export interface ProfileStep {
-  kind: "hold" | "ramp";
-  target: number;
-  duration_s: number;
+export type Esc2Mode = "off" | "same" | "ratio" | "independent";
+
+export interface Esc2Config {
+  mode: Esc2Mode;
+  /** ESC2 target as a multiple of ESC1's, used only in "ratio" mode. */
+  k: number;
 }
 
+/** Throttle targets and durations are integers 0 to 100 and seconds, matching the file format. */
+export type Segment =
+  | { kind: "transition"; target: number; duration_s: number; easing_pct: number; esc2_target?: number | null }
+  | { kind: "level"; duration_s: number; measure: boolean; discard_s: number }
+  | { kind: "pause"; duration_s: number }
+  | { kind: "ramp"; target: number; duration_s: number; esc2_target?: number | null };
+
 export interface Profile {
+  schema: number;
   name: string;
   description: string;
-  steps: ProfileStep[];
+  soft_slope_pct_s: number;
+  end_at_zero: boolean;
+  esc2: Esc2Config;
+  segments: Segment[];
 }
 
 export interface TestSetup {
@@ -196,6 +232,8 @@ export interface SessionMeta {
   ended_at: string | null;
   state: RecordingSummary["state"];
   driver: DriverKind;
+  /** The throttle test profile run during this recording, if any, in full. */
+  profile: Profile | null;
   events: RecordingEvent[];
   rows: number;
   dropped_rows: number;
@@ -231,17 +269,37 @@ export interface AppSettings {
   calibration: { torque_arm_mm: number; force_ratio: number; capture_seconds: number; thrust_points_g: number[]; torque_points_g: number[] };
   tare_max_age_min: number;
   channel_names: Record<string, string>;
-  /** Load cell profile id applied to each channel (channel id as a string). */
-  channel_load_cell: Record<string, string>;
+  /** Load cell type and rated capacity applied to each channel (channel id as a string). */
+  channel_load_cell: Record<string, ChannelLoadCell>;
+  /** Non-linearity (% of span) from each channel's last base calibration. */
+  channel_nonlinearity_pct: Record<string, number>;
+  /** One-point check tolerance, % of the applied reference value. */
+  check_tolerance_pct: number;
+  crosstalk: Crosstalk;
+}
+
+/** Thrust/torque coupling measured during calibration (docs/calibration.md, "Cross-talk"). */
+export interface Crosstalk {
+  /** N·m per N: slope of the torque reading against applied thrust. */
+  c_qt: number;
+  /** N per N·m: slope of the thrust reading against applied torque. */
+  c_tq: number;
+  /** Unix time of the last fit, 0 if never fit. */
+  date: number;
+  thrust_cal_date: number;
+  torque_cal_date: number;
+  enabled: boolean;
+}
+
+export interface ChannelLoadCell {
+  profile_id: string;
+  capacity_kg: number;
 }
 
 export interface LoadCellProfile {
   id: string;
   label: string;
-  capacity_kg: number;
   sensitivity_mv_v: number;
-  /** Highest load the cell is rated to survive, kgf; shown as the monitor's maximum line. */
-  safe_max_kgf: number;
 }
 
 export interface Reference {
@@ -259,7 +317,7 @@ export interface PortCandidate {
   vid: number | null;
   pid: number | null;
   product: string | null;
-  role: "acquisition_board" | "flight_controller" | "unknown";
+  role: "acquisition_board" | "unknown";
 }
 
 export interface RawCapture {
@@ -274,6 +332,24 @@ export interface CalPoint {
   raw_mean: number;
   raw_std: number;
   samples: number;
+  /** Mean raw reading of the other thrust/torque channel, for the cross-talk fit. */
+  other_raw_mean: number | null;
+}
+
+export interface CheckPointResult {
+  channel: number;
+  mass_g: number;
+  /** Force ratio (thrust) or lever arm in mm (torque), whichever applies. */
+  geometry: number;
+  reference: number;
+  reading: number;
+  difference: number;
+  difference_pct: number;
+  noise: number;
+  tolerance_pct: number;
+  pass: boolean;
+  cal_time: number;
+  time: string;
 }
 
 export interface CalFit {

@@ -15,9 +15,14 @@
 #define LOW 0
 #define INPUT 0
 #define OUTPUT 1
+#define INPUT_PULLUP 2
 #define A0 14
+#define A3 17
 #define A6 20
 #define A7 21
+#define RISING 2
+#define FALLING 3
+#define CHANGE 4
 
 #define constrain(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 
@@ -27,6 +32,20 @@ void pinMode(uint8_t pin, uint8_t mode);
 void digitalWrite(uint8_t pin, uint8_t value);
 int digitalRead(uint8_t pin);
 int analogRead(uint8_t pin);
+
+// No real interrupts on the host: a registered callback is invoked inline
+// (from micros(), the main loop's most frequent call) once the simulated
+// hardware decides a pulse happened. No concurrency, so this is a no-op
+// stand-in for the AVR status register, not a real critical section.
+extern uint8_t g_hostSreg;
+#define SREG g_hostSreg
+inline void cli() {}
+inline void sei() {}
+
+typedef void (*InterruptCallback)();
+int digitalPinToInterrupt(uint8_t pin);
+void attachInterrupt(uint8_t interrupt, InterruptCallback callback, int mode);
+void detachInterrupt(uint8_t interrupt);
 
 class Print {
  public:

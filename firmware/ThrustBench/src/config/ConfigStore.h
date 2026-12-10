@@ -5,7 +5,14 @@
 
 namespace tb {
 
-constexpr uint8_t kLoadCellCount = 2;
+// Channels with a host-visible offset/scale calibration, in this fixed
+// order: thrust, torque, voltage, current. RPM and the accelerometers report
+// engineering-ish values directly and have no calibration record.
+constexpr uint8_t kCalChannelCount = 4;
+constexpr uint8_t kCalThrust = 0;
+constexpr uint8_t kCalTorque = 1;
+constexpr uint8_t kCalVoltage = 2;
+constexpr uint8_t kCalCurrent = 3;
 
 // Calibration and set-up of one load-cell channel.
 // Engineering value = (raw - offset) / scale, negated when `invert` is set.
@@ -33,10 +40,23 @@ struct GlobalConfig {
   uint8_t disarmedOutput;
   uint8_t reserved;
   uint32_t deviceUid;
+  uint32_t currentMaxMa;
+  uint16_t currentTripMs;
+  uint32_t voltageMinMv;
+  uint8_t buzzerPin;
+  uint8_t estopSensePin;
+  uint8_t estopSenseActive;
+  uint8_t pmI2cAddr;
+  uint32_t pmShuntMicroOhm;
+  uint8_t rpmPulsesPerRev;
+  uint32_t rpmMinPeriodUs;
+  uint8_t irDiagnosticEnabled;
+  uint8_t accel1Enabled;
+  uint8_t accel2Enabled;
 };
 
 struct DeviceConfig {
-  ChannelConfig loadCells[kLoadCellCount];
+  ChannelConfig channels[kCalChannelCount];
   GlobalConfig global;
 };
 

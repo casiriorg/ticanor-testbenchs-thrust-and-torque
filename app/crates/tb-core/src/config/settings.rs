@@ -72,6 +72,57 @@ pub struct CalibrationOptions {
     pub torque_points_g: Vec<f64>,
 }
 
+/// Thrust/torque coupling measured during calibration (`docs/calibration.md`,
+/// "Cross-talk"). Kept even after it goes stale (a channel recalibrated
+/// without a new fit): the UI flags that by comparing `thrust_cal_date`/
+/// `torque_cal_date` against the channels' current `cal_time`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+pub struct Crosstalk {
+    /// N·m per N: slope of the torque reading against applied thrust, from
+    /// the thrust calibration.
+    pub c_qt: f64,
+    /// N per N·m: slope of the thrust reading against applied torque, from
+    /// the torque calibration.
+    pub c_tq: f64,
+    /// Unix time of the last fit, 0 if never fit.
+    pub date: u32,
+    pub thrust_cal_date: u32,
+    pub torque_cal_date: u32,
+    /// Off by default: inverts the 2x2 coupling model on the PC. Never
+    /// touches the board or the raw counts.
+    pub enabled: bool,
+}
+
+/// The load cell type and rated capacity assigned to one channel from the
+/// Device view, used to show that cell's maximum line in the monitor and to
+/// derive a nominal scale before a real calibration. Accepts the pre-1.4
+/// shape (a bare profile id string) on read, so upgrading does not discard
+/// the rest of a saved `settings.json`; the capacity is unknown in that case
+/// (0.0, no "cell max" line) until the operator reapplies a profile.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ChannelLoadCell {
+    pub profile_id: String,
+    pub capacity_kg: f64,
+}
+
+impl<'de> Deserialize<'de> for ChannelLoadCell {
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Repr {
+            Legacy(String),
+            Full { profile_id: String, capacity_kg: f64 },
+        }
+        Ok(match Repr::deserialize(deserializer)? {
+            Repr::Legacy(profile_id) => ChannelLoadCell { profile_id, capacity_kg: 0.0 },
+            Repr::Full { profile_id, capacity_kg } => ChannelLoadCell { profile_id, capacity_kg },
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AppSettings {
     pub language: String,
@@ -90,10 +141,24 @@ pub struct AppSettings {
     pub tare_max_age_min: u32,
     /// Display/CSV name overrides keyed by channel id (as a string).
     pub channel_names: BTreeMap<String, String>,
-    /// Load cell profile id applied to each channel (channel id as a
-    /// string), used to show that profile's `safe_max_kgf` in the monitor.
-    /// Set when the operator applies a profile from the Device view.
-    pub channel_load_cell: BTreeMap<String, String>,
+    /// Load cell type and capacity applied to each channel (channel id as a
+    /// string). Set when the operator applies a profile from the Device view.
+    pub channel_load_cell: BTreeMap<String, ChannelLoadCell>,
+    /// Non-linearity (% of span) from each channel's last base calibration
+    /// (channel id as a string), set by `apply_calibration`. Used as a
+    /// floor for the one-point check's tolerance.
+    #[serde(default)]
+    pub channel_nonlinearity_pct: BTreeMap<String, f64>,
+    /// One-point check tolerance, as a percentage of the applied reference
+    /// value; the channel's own non-linearity overrides it when larger.
+    #[serde(default = "default_check_tolerance_pct")]
+    pub check_tolerance_pct: f64,
+    #[serde(default)]
+    pub crosstalk: Crosstalk,
+}
+
+fn default_check_tolerance_pct() -> f64 {
+    0.5
 }
 
 impl Default for AppSettings {
@@ -121,6 +186,9 @@ impl AppSettings {
         }
         if !(self.calibration.force_ratio > 0.0) || !(self.calibration.torque_arm_mm > 0.0) {
             return Err(Error::Invalid("calibration geometry must be positive".into()));
+        }
+        if !(self.check_tolerance_pct > 0.0) {
+            return Err(Error::Invalid("check_tolerance_pct must be positive".into()));
         }
         Ok(())
     }
