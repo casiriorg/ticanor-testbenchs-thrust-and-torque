@@ -12,9 +12,6 @@
     "loading": "Cargando…",
     "moreInfo": "Más información",
     "save": "Guardar",
-    "none": "Ninguno",
-    "yes": "Sí",
-    "no": "No",
     "remove": "Quitar"
   },
   "conn": {
@@ -23,11 +20,9 @@
     "connecting": "Conectando a {{port}}…",
     "connected": "Conectado · {{port}}",
     "lost": "Conexión perdida",
-    "simulated": "Simulador",
-    "useSimulator": "Usar simulador",
     "disconnect": "Desconectar",
     "framesLost": "{{count}} tramas perdidas",
-    "waiting": "Conecta la placa de adquisición, o usa el simulador para explorar la aplicación."
+    "waiting": "Conecta la placa de adquisición."
   },
   "driver": {
     "title": "¿Cómo se va a controlar el ESC?",
@@ -42,8 +37,6 @@
     },
     "unavailable": "No disponible",
     "experimental": "Experimental: aún no validado en hardware",
-    "change": "Cambiar",
-    "choose": "Elegir",
     "notChosen": "Modo de acelerador sin elegir"
   },
   "actuator": {
@@ -84,7 +77,6 @@
     "setpoint2": "Consigna ESC2",
     "applied2": "Aplicado ESC2",
     "manualOnly": "Modo manual: esta aplicación no controla el ESC.",
-    "profile": "Perfil",
     "run": "Ejecutar",
     "abort": "Abortar perfil",
     "running": "{{name}} · {{elapsed}} / {{total}}",
@@ -149,6 +141,7 @@
   "live": {
     "tare": "Tarar",
     "taring": "Tarando…",
+    "powerChip": "Chip detectado: {{chip}}",
     "window": "Ventana",
     "smoothing": "Suavizado",
     "mains": "Filtro de red",
@@ -179,8 +172,7 @@
     "savedTo": "Guardado: {{id}}",
     "setupTitle": "Montaje de la prueba",
     "setupHint": "Se guarda junto a los datos como setup.json. Llena lo que sepas; nada es obligatorio.",
-    "startNow": "Iniciar grabación",
-    "folder": "Carpeta"
+    "startNow": "Iniciar grabación"
   },
   "setup": {
     "motor": "Motor",
@@ -203,7 +195,6 @@
     "direction": "Sentido",
     "current": "Corriente (A)",
     "protocol": "Protocolo",
-    "firmware": "Firmware",
     "chemistry": "Química",
     "cells": "Celdas (S)",
     "capacity": "Capacidad (mAh)",
@@ -214,7 +205,6 @@
     "notes": "Notas"
   },
   "lib": {
-    "title": "Grabaciones",
     "filter": "Filtrar por motor, hélice o nota",
     "empty": "Aún no hay grabaciones.",
     "selectHint": "Selecciona una grabación para reproducirla. Marca dos o más para compararlas.",
@@ -247,6 +237,8 @@
     "throttle": "Acelerador",
     "thrust": "Empuje",
     "torque": "Torque",
+    "voltage": "Voltaje",
+    "current": "Corriente",
     "exportTyto": "CSV Tyto/RCbenchmark…",
     "tytoVariant": "Variante",
     "tytoSteady": "Tabla de régimen estable",
@@ -279,8 +271,29 @@
     "applyProfile": "Aplicar valores nominales",
     "applyProfileInfo": "Escribe la escala nominal de la celda para el tipo y la capacidad nominal elegidos. El canal sigue marcado como sin calibrar hasta hacer una calibración real.",
     "torqueArm": "Brazo de torque (mm)",
-    "board": "Salida y seguridad",
-    "boardInfo": "Temporización de la señal del ESC, watchdog y límites. Se guardan en la placa; usa «Guardar en la placa» tras cambiarlos, o se pierden al reiniciar.",
+    "output": "Salida",
+    "outputInfo": "Temporización de la señal del ESC y cableado/identificación de sensores. Se guardan en la placa; usa «Guardar en la placa» tras cambiarlos, o se pierden al reiniciar.",
+    "escCal": {
+      "section": "Calibración de ESC",
+      "sectionInfo": "Enseña al ESC el rango exacto de la señal de acelerador que envía esta placa (configurado en Salida), para que 0 % y 100 % coincidan con el mínimo y el máximo del propio ESC.",
+      "start": "Iniciar calibración",
+      "next": "Siguiente",
+      "finish": "Finalizar",
+      "needDriver": "Elige primero «Placa de adquisición (PWM)» como modo de acelerador.",
+      "needDisarmed": "Desarma la salida primero.",
+      "title": "Calibración de ESC",
+      "introP1": "Esto arma la salida y lleva la señal de acelerador a su máximo, y luego a cero: la secuencia que la mayoría de los ESC usan para aprender su rango de señal.",
+      "introWarn": "Retira la hélice, mantén la batería desconectada por ahora y aléjate del eje del motor.",
+      "introMax": "El acelerador máximo configurado es {{max}} %; eso es lo que esta calibración le enseñará al ESC como «acelerador máximo». Súbelo a 100 % en Ajustes primero si quieres calibrar el ESC a su verdadero límite.",
+      "confirm": "La hélice está retirada y la zona está despejada.",
+      "maxP1": "La señal de acelerador está ahora en {{max}} % y la batería sigue desconectada.",
+      "maxP2": "Conecta la batería al ESC y espera sus pitidos de confirmación (normalmente dos), luego continúa.",
+      "minP1": "La señal de acelerador está ahora en 0 %.",
+      "minP2": "Espera la confirmación final del ESC (otro pitido o una melodía corta), luego finaliza.",
+      "doneP1": "Calibración terminada. La salida quedó desarmada y la señal de acelerador en 0 %."
+    },
+    "safety": "Seguridad",
+    "safetyInfo": "El techo, el límite de subida, el watchdog y los disparos eléctricos y de parada de emergencia propios de la placa: la otra mitad de la capa de seguridad, junto con Ajustes > Límites de seguridad. Se guardan en la placa; usa «Guardar en la placa» tras cambiarlos, o se pierden al reiniciar.",
     "pwm_min_us": "Pulso a 0 % (µs)",
     "pwm_max_us": "Pulso a 100 % (µs)",
     "pwm_freq_hz": "Frecuencia de pulso (Hz)",
@@ -317,8 +330,8 @@
     "accel2_enabled": "Acelerómetro 2 (bastidor, J6)",
     "off": "Apagado",
     "on": "Encendido",
-    "apply": "Aplicar",
     "saveEeprom": "Guardar en la placa",
+    "channelsSaveHint": "Habilitado, ganancia e invertido tienen efecto inmediato, pero se pierden al reiniciar si no se guardan en la placa.",
     "loadDefaults": "Valores de fábrica",
     "dirty": "Cambios sin guardar en la placa",
     "saved": "Guardado en la EEPROM de la placa.",
@@ -333,7 +346,6 @@
     "rawMean": "Media cruda",
     "noise": "Ruido (cuentas)",
     "residual": "Error",
-    "fit": "Ajuste",
     "r2": "R²",
     "maxError": "Error máximo",
     "nonlinearity": "No linealidad",
@@ -346,7 +358,6 @@
     "applyCal": "Aplicar y guardar en la placa",
     "calApplied": "Calibración guardada en la placa.",
     "clear": "Borrar puntos",
-    "geometry": "Geometría",
     "forceRatio": "Relación de fuerza",
     "calArm": "Brazo de calibración (mm)",
     "gravity": "Gravedad local (m/s²)",
@@ -388,7 +399,6 @@
     "calibration": "Valores de calibración",
     "captureSeconds": "Tiempo de captura (s)",
     "saved": "Ajustes guardados.",
-    "about": "Acerca de",
     "version": "Aplicación {{app}} · protocolo {{protocol}}"
   },
   "alarm": {

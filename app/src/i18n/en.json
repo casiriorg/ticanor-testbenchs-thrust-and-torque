@@ -11,9 +11,6 @@
     "dismiss": "Dismiss",
     "loading": "Loading…",
     "save": "Save",
-    "none": "None",
-    "yes": "Yes",
-    "no": "No",
     "moreInfo": "More information",
     "remove": "Remove"
   },
@@ -23,11 +20,9 @@
     "connecting": "Connecting to {{port}}…",
     "connected": "Connected · {{port}}",
     "lost": "Connection lost",
-    "simulated": "Simulator",
-    "useSimulator": "Use simulator",
     "disconnect": "Disconnect",
     "framesLost": "{{count}} frames lost",
-    "waiting": "Plug in the acquisition board, or use the simulator to explore the application."
+    "waiting": "Plug in the acquisition board."
   },
   "driver": {
     "title": "How will the ESC be controlled?",
@@ -42,8 +37,6 @@
     },
     "unavailable": "Not available",
     "experimental": "Experimental — not yet validated on hardware",
-    "change": "Change",
-    "choose": "Choose",
     "notChosen": "Throttle mode not chosen"
   },
   "actuator": {
@@ -84,7 +77,6 @@
     "setpoint2": "ESC2 setpoint",
     "applied2": "ESC2 applied",
     "manualOnly": "Manual mode: the ESC is not controlled by this application.",
-    "profile": "Profile",
     "run": "Run",
     "abort": "Abort profile",
     "running": "{{name}} · {{elapsed}} / {{total}}",
@@ -149,6 +141,7 @@
   "live": {
     "tare": "Tare",
     "taring": "Taring…",
+    "powerChip": "Detected chip: {{chip}}",
     "window": "Window",
     "smoothing": "Smoothing",
     "mains": "Mains filter",
@@ -179,8 +172,7 @@
     "savedTo": "Saved: {{id}}",
     "setupTitle": "Test set-up",
     "setupHint": "Saved next to the data as setup.json. Fill in what you know; nothing is mandatory.",
-    "startNow": "Start recording",
-    "folder": "Folder"
+    "startNow": "Start recording"
   },
   "setup": {
     "motor": "Motor",
@@ -203,7 +195,6 @@
     "direction": "Direction",
     "current": "Current (A)",
     "protocol": "Protocol",
-    "firmware": "Firmware",
     "chemistry": "Chemistry",
     "cells": "Cells (S)",
     "capacity": "Capacity (mAh)",
@@ -214,7 +205,6 @@
     "notes": "Notes"
   },
   "lib": {
-    "title": "Recordings",
     "filter": "Filter by motor, propeller or note",
     "empty": "No recordings yet.",
     "selectHint": "Select a recording to replay it. Tick two or more to compare them.",
@@ -247,6 +237,8 @@
     "throttle": "Throttle",
     "thrust": "Thrust",
     "torque": "Torque",
+    "voltage": "Voltage",
+    "current": "Current",
     "exportTyto": "Tyto/RCbenchmark CSV…",
     "tytoVariant": "Variant",
     "tytoSteady": "Steady-state table",
@@ -279,8 +271,29 @@
     "applyProfile": "Apply nominal values",
     "applyProfileInfo": "Writes the load cell's nominal scale for the chosen type and rated capacity. The channel stays marked uncalibrated until a real calibration is done.",
     "torqueArm": "Torque arm (mm)",
-    "board": "Output & safety",
-    "boardInfo": "ESC signal timing, watchdog and limits, stored on the board. Use \"Save to board\" after changing them, or they are lost on reset.",
+    "output": "Output",
+    "outputInfo": "ESC signal timing and sensor wiring, stored on the board. Use \"Save to board\" after changing them, or they are lost on reset.",
+    "escCal": {
+      "section": "ESC calibration",
+      "sectionInfo": "Teaches the ESC the exact throttle signal range this board sends (set under Output), so 0 % and 100 % land exactly at the ESC's own idle and full throttle.",
+      "start": "Start calibration",
+      "next": "Next",
+      "finish": "Finish",
+      "needDriver": "Choose \"Acquisition board (PWM)\" as the throttle mode first.",
+      "needDisarmed": "Disarm the output first.",
+      "title": "ESC calibration",
+      "introP1": "This arms the output and drives the throttle signal to its maximum, then to zero, the sequence most ESCs use to learn their signal range.",
+      "introWarn": "Remove the propeller, keep the battery disconnected for now, and keep clear of the motor shaft.",
+      "introMax": "The configured maximum throttle is {{max}} %; that is what this calibration will teach the ESC as \"full throttle\". Raise it to 100 % first in Settings if you want the ESC calibrated to its true endpoint.",
+      "confirm": "The propeller is off and the area is clear.",
+      "maxP1": "Throttle signal is now at {{max}} % and the battery is still disconnected.",
+      "maxP2": "Connect the battery to the ESC and wait for its confirmation beeps (usually two), then continue.",
+      "minP1": "Throttle signal is now at 0 %.",
+      "minP2": "Wait for the ESC's final confirmation (another beep or a short tune), then finish.",
+      "doneP1": "Calibration finished. The output was disarmed and the throttle signal set back to 0 %."
+    },
+    "safety": "Safety",
+    "safetyInfo": "The board's own ceiling, rise limit, watchdog and electrical/e-stop trips, the other half of the safety layering alongside Settings > Safety limits. Stored on the board; use \"Save to board\" after changing them, or they are lost on reset.",
     "pwm_min_us": "Pulse at 0 % (µs)",
     "pwm_max_us": "Pulse at 100 % (µs)",
     "pwm_freq_hz": "Pulse rate (Hz)",
@@ -317,8 +330,8 @@
     "accel2_enabled": "Accelerometer 2 (frame, J6)",
     "off": "Off",
     "on": "On",
-    "apply": "Apply",
     "saveEeprom": "Save to board",
+    "channelsSaveHint": "Enabled, gain and inverted take effect right away but are lost on reset until saved to the board.",
     "loadDefaults": "Factory defaults",
     "dirty": "Unsaved changes on the board",
     "saved": "Saved to the board's EEPROM.",
@@ -333,7 +346,6 @@
     "rawMean": "Raw mean",
     "noise": "Noise (counts)",
     "residual": "Error",
-    "fit": "Fit",
     "r2": "R²",
     "maxError": "Largest error",
     "nonlinearity": "Non-linearity",
@@ -346,7 +358,6 @@
     "applyCal": "Apply and save to board",
     "calApplied": "Calibration saved to the board.",
     "clear": "Clear points",
-    "geometry": "Geometry",
     "forceRatio": "Force ratio",
     "calArm": "Calibration arm (mm)",
     "gravity": "Local gravity (m/s²)",
@@ -388,7 +399,6 @@
     "calibration": "Calibration defaults",
     "captureSeconds": "Capture time (s)",
     "saved": "Settings saved.",
-    "about": "About",
     "version": "Application {{app}} · protocol {{protocol}}"
   },
   "alarm": {

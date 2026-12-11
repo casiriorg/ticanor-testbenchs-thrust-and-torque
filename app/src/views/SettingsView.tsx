@@ -64,17 +64,6 @@ export function SettingsView() {
         </div>
       </Section>
 
-      <Section title={t("settings.safety")} info={t("settings.safetyInfo")} icon={<WarningIcon />} danger>
-        <div className="form-grid">
-          <NumberField id="s-maxthr" label={t("settings.maxThrottle")} value={Math.round(draft.safety.max_throttle * 1000) / 10} onChange={(v) => v !== null && safety({ max_throttle: v / 100 })} />
-          <NumberField id="s-rise" label={t("settings.maxRise")} value={Math.round(draft.safety.max_rise_per_s * 1000) / 10} onChange={(v) => v !== null && safety({ max_rise_per_s: v / 100 })} />
-          <NumberField id="s-maxthrust" label={t("settings.maxThrust")} info={t("settings.maxThrustInfo")} hint={t("settings.empty")} value={draft.safety.max_thrust_n} onChange={(v) => safety({ max_thrust_n: v })} />
-          <NumberField id="s-maxtorque" label={t("settings.maxTorque")} info={t("settings.maxTorqueInfo")} hint={t("settings.empty")} value={draft.safety.max_torque_nm} onChange={(v) => safety({ max_torque_nm: v })} />
-          <NumberField id="s-uitimeout" label={t("settings.uiTimeout")} info={t("settings.uiTimeoutInfo")} value={draft.safety.ui_timeout_ms} onChange={(v) => v !== null && safety({ ui_timeout_ms: v })} />
-          <NumberField id="s-tare" label={t("settings.tareAge")} info={t("settings.tareAgeInfo")} value={draft.tare_max_age_min} onChange={(v) => v !== null && edit({ tare_max_age_min: v })} />
-        </div>
-      </Section>
-
       <Section title={t("settings.csv")}>
         <div className="form-grid">
           <SelectField id="s-naming" label={t("settings.naming")} value={draft.csv.column_naming} options={[{ value: "name" as const, label: t("settings.byName") }, { value: "id" as const, label: t("settings.byId") }]} onChange={(v) => v && edit({ csv: { ...draft.csv, column_naming: v } })} />
@@ -87,6 +76,17 @@ export function SettingsView() {
           <NumberField id="s-calarm" label={t("device.calArm")} value={draft.calibration.torque_arm_mm} onChange={(v) => v && edit({ calibration: { ...draft.calibration, torque_arm_mm: v } })} />
           <NumberField id="s-ratio" label={t("device.forceRatio")} value={draft.calibration.force_ratio} onChange={(v) => v && edit({ calibration: { ...draft.calibration, force_ratio: v } })} />
           <NumberField id="s-capture" label={t("settings.captureSeconds")} value={draft.calibration.capture_seconds} onChange={(v) => v && edit({ calibration: { ...draft.calibration, capture_seconds: v } })} />
+        </div>
+      </Section>
+
+      <Section title={t("settings.safety")} info={t("settings.safetyInfo")} icon={<WarningIcon />} danger>
+        <div className="form-grid">
+          <NumberField id="s-maxthr" label={t("settings.maxThrottle")} value={Math.round(draft.safety.max_throttle * 1000) / 10} onChange={(v) => v !== null && safety({ max_throttle: v / 100 })} />
+          <NumberField id="s-rise" label={t("settings.maxRise")} value={Math.round(draft.safety.max_rise_per_s * 1000) / 10} onChange={(v) => v !== null && safety({ max_rise_per_s: v / 100 })} />
+          <NumberField id="s-maxthrust" label={t("settings.maxThrust")} info={t("settings.maxThrustInfo")} hint={t("settings.empty")} value={draft.safety.max_thrust_n} onChange={(v) => safety({ max_thrust_n: v })} />
+          <NumberField id="s-maxtorque" label={t("settings.maxTorque")} info={t("settings.maxTorqueInfo")} hint={t("settings.empty")} value={draft.safety.max_torque_nm} onChange={(v) => safety({ max_torque_nm: v })} />
+          <NumberField id="s-uitimeout" label={t("settings.uiTimeout")} info={t("settings.uiTimeoutInfo")} value={draft.safety.ui_timeout_ms} onChange={(v) => v !== null && safety({ ui_timeout_ms: v })} />
+          <NumberField id="s-tare" label={t("settings.tareAge")} info={t("settings.tareAgeInfo")} value={draft.tare_max_age_min} onChange={(v) => v !== null && edit({ tare_max_age_min: v })} />
         </div>
       </Section>
 

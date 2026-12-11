@@ -5,7 +5,8 @@ import { ArmDialog } from "../components/ArmDialog";
 import { CheckPointDialog } from "../components/CheckPointDialog";
 import { Dialog } from "../components/Dialog";
 import { Section, SelectField } from "../components/Fields";
-import { DisplayIcon, GaugeIcon, RecordDotIcon } from "../components/Icons";
+import { DisplayIcon, GaugeIcon, RecordDotIcon, TareIcon, VerifyPointIcon } from "../components/Icons";
+import { InfoTip } from "../components/InfoTip";
 import type { Line } from "../components/LineChart";
 import { LineChart } from "../components/LineChart";
 import { ProfilePanel } from "../components/ProfilePanel";
@@ -18,7 +19,7 @@ import { useBench } from "../stores/benchStore";
 import { liveBuffer } from "../stores/liveBuffer";
 import { aliasFrequency, movingAverage, notch } from "../utils/dsp";
 import { useTick } from "../utils/hooks";
-import { channelDisplay, channelLimitsSI, formatDuration, prettyChannelName } from "../utils/units";
+import { channelDisplay, channelInfoTip, channelLimitsSI, formatDuration, prettyChannelName } from "../utils/units";
 
 const COLORS: Record<number, string> = { [SENSOR.thrust]: "#3cb8c6", [SENSOR.torque]: "#f58518", [SENSOR.throttle]: "#b279a2" };
 /** Sensor type codes for the MPU6050 acceleration axes (`sensor_catalog` in defaults.json). */
@@ -42,6 +43,7 @@ function Readout({ channel }: { channel: ChannelDescriptor }) {
   const value = liveBuffer.recent(channel.id);
   const isLoadCell = channel.sensor_type <= 3;
   const limits = channelLimitsSI(channel, settings);
+  const infoTip = channelInfoTip(channel.name);
 
   const tare = async () => {
     setTaring(true);
@@ -52,7 +54,10 @@ function Readout({ channel }: { channel: ChannelDescriptor }) {
   return (
     <div className="readout" style={{ borderColor: COLORS[channel.sensor_type] }}>
       <div className="readout-head">
-        <span>{channelLabel(channel, settings)}</span>
+        <span>
+          {channelLabel(channel, settings)}
+          {infoTip && <InfoTip text={infoTip} />}
+        </span>
         {isLoadCell && !channel.calibrated && <em title={t("device.nominal")}>{t("live.uncalibrated")}</em>}
       </div>
       <div className="readout-value">
@@ -66,9 +71,13 @@ function Readout({ channel }: { channel: ChannelDescriptor }) {
         </p>
       )}
       {isLoadCell && (
-        <div className="row tight">
-          <button disabled={armed || taring} onClick={() => void tare()}>{taring ? t("live.taring") : t("live.tare")}</button>
-          <button disabled={armed} onClick={() => setChecking(true)}>{t("check.open")}</button>
+        <div className="readout-actions">
+          <button type="button" className="icon-btn" disabled={armed || taring} title={taring ? t("live.taring") : t("live.tare")} aria-label={taring ? t("live.taring") : t("live.tare")} onClick={() => void tare()}>
+            <TareIcon />
+          </button>
+          <button type="button" className="icon-btn" disabled={armed} title={t("check.open")} aria-label={t("check.open")} onClick={() => setChecking(true)}>
+            <VerifyPointIcon />
+          </button>
         </div>
       )}
       {checking && <CheckPointDialog channel={channel} onClose={() => setChecking(false)} />}
@@ -316,7 +325,6 @@ function LiveSpectrum({ channel }: { channel: ChannelDescriptor }) {
 export function LiveView() {
   const { t } = useTranslation();
   const snapshot = useBench((s) => s.snapshot)!;
-  const run = useBench((s) => s.run);
   // `tick` drives the refresh so a channel's readout/chart appears as soon as it starts
   // streaming (e.g. throttle feedback only flows once armed) and drops out again once it
   // stops, instead of leaving an empty card and an empty chart in place.
@@ -335,7 +343,6 @@ export function LiveView() {
     return (
       <div className="empty">
         <p>{t("conn.waiting")}</p>
-        <button className="primary" onClick={() => void run(() => api.connectSimulator())}>{t("conn.useSimulator")}</button>
       </div>
     );
   }

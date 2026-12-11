@@ -65,3 +65,11 @@ export function EventsIcon(props: IconProps) {
 export function CurveIcon(props: IconProps) {
   return <Svg {...props}><path d="M3 18c4 0 5-13 9-13s4 11 9 11" /></Svg>;
 }
+
+export function TareIcon(props: IconProps) {
+  return <Svg {...props}><path d="M12 3v10" /><path d="M8 9l4 4 4-4" /><path d="M4 21h16" /></Svg>;
+}
+
+export function VerifyPointIcon(props: IconProps) {
+  return <Svg {...props}><circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.5 2.5L16 9.5" /></Svg>;
+}

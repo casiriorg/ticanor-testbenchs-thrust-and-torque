@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::protocol::ids;
+
 /// Everything needed to interpret one data channel. The device is the source
 /// of truth: this is read from it at connection time and after every change.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -29,8 +31,13 @@ impl ChannelDescriptor {
     /// Converts raw counts to the channel's engineering unit.
     pub fn to_engineering(&self, raw: i32) -> f64 {
         let value = (raw as f64 - self.offset as f64) / self.scale as f64;
-        if self.invert {
-            -value
+        let value = if self.invert { -value } else { value };
+        // The PM03D's current channel cannot see current flow backwards on this bench
+        // (no regenerative load); a negative reading only means sensor noise or an
+        // uncalibrated, floating input, never a real negative current, so it reads as
+        // "no load" instead of a confusing negative number.
+        if self.sensor_type == ids::sensor::CURRENT && value < 0.0 {
+            0.0
         } else {
             value
         }

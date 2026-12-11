@@ -7,7 +7,7 @@ module.exports = (h) => {
   h.N([
     '**Inspección.** Verificar el bastidor, el cabezal, la hélice, la tuerca y los cables según la Tabla {tab:verif-ens} y el Anexo B.',
     '**Condiciones.** Despejar la [[zona de exclusión|exclusion]], usar gafas de seguridad y comprobar el acceso al corte físico de batería.',
-    '**Conexión.** Conectar el USB y abrir la aplicación. La placa se detecta de forma automática por su identificador USB y se confirma con un saludo de protocolo. Sin hardware puede usarse «Usar simulador».',
+    '**Conexión.** Conectar el USB y abrir la aplicación. La placa se detecta de forma automática por su identificador USB y se confirma con un saludo de protocolo.',
     '**Modo de acelerador.** Elegir el [[modo de acelerador|def-modo]]: «Placa de adquisición (PWM)» para que la aplicación comande los ESC con el mismo reloj de las mediciones (recomendado, necesario para los perfiles de prueba), o «Manual» si el ESC se maneja con un probador de servos o un radio.',
     '**Calentamiento.** Mantener la electrónica encendida al menos 10 minutos.',
     '**Vigencia de la calibración.** En «Dispositivo», confirmar que ambos canales figuran como calibrados y con fecha. Un canal con la etiqueta «nominal» usa valores de catálogo y no es apto para resultados cuantitativos. Si desde la última calibración ocurrió alguno de los eventos de la Tabla {tab:cuando}, hacer primero la calibración base.',
@@ -251,6 +251,8 @@ module.exports = (h) => {
     ['VoltageMinMv', '13', '0 a 60 000 mV (0 = sin corte)', '0'], ['BuzzerPin', '14', 'Pin digital libre; 255 = no cableado', '255'],
     ['EStopSensePin', '15', 'Pin digital libre; 255 = no cableado', '255'], ['EStopSenseActive', '16', '0 o 1 (nivel que indica lazo abierto)', '0'],
     ['PmI2cAddr', '17', '0 = búsqueda; 0x40 a 0x4F', '0'], ['PmShuntMicroOhm', '18', 'Resistencia de medición del PM03D (µΩ)', 'Según el módulo'],
+    ['RpmPulsesPerRev', '19', 'Marcas reflectivas por vuelta, 1 a 20', '1'], ['RpmMinPeriodUs', '20', 'Período mínimo válido (antirrebote), µs', '3000'],
+    ['IrDiagnosticEnabled', '21', '0 o 1', '0'], ['Accel1Enabled', '22', '0 o 1 (MPU6050 en J5)', '1'], ['Accel2Enabled', '23', '0 o 1 (MPU6050 en J6)', '0'],
   ], [2400, 900, 3800, 2260]);
   h.P('Los identificadores 11 a 18 corresponden a la versión 1.3; si la implementación los cambia, prevalecen *docs/protocol.md* y la fe de erratas del manual.');
   h.Tab('anexo-canal', 'Parámetros por canal (ámbito 1 empuje, 2 torque; los canales nuevos usan el mismo modelo)', ['Campo', 'Id', 'Tipo', 'Significado'], [

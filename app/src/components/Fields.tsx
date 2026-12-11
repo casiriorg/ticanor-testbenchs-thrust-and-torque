@@ -91,6 +91,34 @@ export function SelectField<T extends string | number>({ label, id, value, optio
   );
 }
 
+/**
+ * Two-way switch for a setting that is, and will always be, exactly one of two
+ * states (an enable flag, a polarity), as opposed to `SelectField`'s open list.
+ */
+export function ToggleField<T extends string | number>({
+  label,
+  id,
+  value,
+  options,
+  onChange,
+  info,
+  disabled,
+}: BaseProps & { value: T; options: [{ value: T; label: string }, { value: T; label: string }]; onChange: (v: T) => void; disabled?: boolean }) {
+  const [off, on] = options;
+  const isOn = value === on.value;
+  return (
+    <label className="field" htmlFor={id}>
+      <Label label={label} info={info} />
+      <span className="toggle-row">
+        <button type="button" id={id} role="switch" aria-checked={isOn} className="toggle" data-on={isOn} disabled={disabled} onClick={() => onChange(isOn ? off.value : on.value)}>
+          <span className="toggle-knob" />
+        </button>
+        <span className="toggle-text">{isOn ? on.label : off.label}</span>
+      </span>
+    </label>
+  );
+}
+
 export function Section({ title, children, aside, info, icon, danger }: { title: string; children: ReactNode; aside?: ReactNode; info?: string; icon?: ReactNode; danger?: boolean }) {
   return (
     <section className={danger ? "panel panel-danger" : "panel"}>

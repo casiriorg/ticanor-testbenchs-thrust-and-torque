@@ -62,7 +62,6 @@ export const tauriBackend: Backend = {
 
   getSnapshot: () => invoke("get_snapshot"),
   listPorts: () => invoke("list_ports"),
-  connectSimulator: () => invoke("connect_simulator"),
   connectPort: (port) => invoke("connect_port", { port }),
   disconnect: () => invoke("disconnect"),
   selectDriver: (kind) => invoke("select_driver", { kind }),

@@ -42,7 +42,7 @@ Firmware-in-the-loop test (needs the sibling `firmware/` checkout and a C++ tool
 TB_HOST_SIM=/tmp/tb_host_sim cargo test -p tb-core --test firmware_sim
 ```
 
-No hardware available? Use **Use simulator** in the running app, or generate a demo recording:
+No hardware available? Generate a demo recording:
 
 ```
 cargo run -p tb-core --example demo_recording -- <folder> "My motor"

@@ -233,8 +233,8 @@ front.push(titleP('MANUAL TÉCNICO Y DE OPERACIÓN', 32));
 front.push(titleP('Banco de pruebas de empuje y torque para motores y hélices de drones', 28));
 front.push(titleP('Ticanor Testbench', 26, false));
 front.push(new Paragraph({ spacing: { before: 1200, after: 0 }, children: [] }));
-front.push(titleP('Versión del documento: 1.3.1', SZ, false));
-front.push(titleP('Software de referencia: Ticanor Testbench 1.3.1 (aplicación) y firmware ThrustBench 1.3.1', SZ, false));
+front.push(titleP('Versión del documento: 1.3.2', SZ, false));
+front.push(titleP('Software de referencia: Ticanor Testbench 1.3.2 (aplicación) y firmware ThrustBench 1.3.2', SZ, false));
 front.push(titleP('Fecha: diciembre de 2026', SZ, false));
 front.push(new Paragraph({ children: [new PageBreak()] }));
 front.push(new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun({ text: 'Control del documento', font: FONT })] }));
@@ -246,6 +246,7 @@ front.push(new Table({ width: { size: W, type: WidthType.DXA }, columnWidths: ct
   new TableRow({ children: ['1.2', '2026-11-21', 'Índice de contenido como campo de tabla de contenido con enlaces, y listas de figuras y de tablas como enlaces, para mejorar la compatibilidad con Google Docs. Sin cambios de contenido técnico.'].map((t, i) => cell(t, ctlW[i])) }),
   new TableRow({ children: ['1.3', '2026-12-05', 'Acompaña la versión 1.3 del software. Nuevo mapa de pines (empuje con DT en D5 y SCK en D4), esquemático y conectores de la placa de interfaz, módulo de potencia PM03D, MPU6050 y sensor infrarrojo conectados, listado de elementos, paro físico con dos contactos NC, cortes por corriente y tensión, perfiles de prueba suavizados, diafonía, verificación de un punto, exportación compatible con Tyto Robotics, gestión de cables, jaula de PVC, lista de validación del hardware y capítulo de mejoras pendientes con la placa de circuito impreso. Se retira el modo por controladora de vuelo.'].map((t, i) => cell(t, ctlW[i])) }),
   new TableRow({ children: ['1.3.1', '2026-12-10', 'Acompaña la versión 1.3.1 del software, sin cambios de hardware. Capacidad de cada celda de carga introducida como valor numérico en vez de elegida de una lista fija de perfiles (el tipo, de barra o tipo S, sigue siendo una lista); espectro en vivo automático de cada celda de carga y cada eje del acelerómetro en «Monitor», sin casilla ni limitarse al empuje; mapa de calor tiempo-frecuencia calculado en una sola consulta al núcleo en vez de dieciséis, lo que lo deja funcional en vivo; nombres de canal traducidos según el idioma de la interfaz; corrección del botón de cierre de la ventana en Windows.'].map((t, i) => cell(t, ctlW[i])) }),
+  new TableRow({ children: ['1.3.2', '2026-12-11', 'Acompaña la versión 1.3.2 del software, sin cambios de hardware. Se retira la opción «Usar simulador» de la aplicación (el simulador interno sigue usándose solo en las pruebas automatizadas); la corriente del PM03D ya no requiere calibración de campo y una lectura negativa se recorta a cero; primera versión de la calibración de ESC guiada en «Dispositivo»; guardado en la EEPROM accesible junto a la tabla de celdas de carga; corrección de la confirmación de guardado en «Dispositivo» que no aparecía.'].map((t, i) => cell(t, ctlW[i])) }),
 ] }));
 front.push(new Paragraph({ spacing: { before: 200, after: 120 }, alignment: AlignmentType.JUSTIFIED, children: runs('Este manual describe el estado del banco tal como existe en el repositorio de software [@repo] y en el modelo CAD [@onshape] a la fecha indicada. Las funciones de la versión 1.3 deben validarse en el banco con la lista del Anexo D; lo que aún no está implementado se resume en el capítulo de mejoras pendientes.') }));
 const ctl2W = [2400, 6960];

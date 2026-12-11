@@ -30,7 +30,7 @@ export function SpectrumPanel({
   heatmapSlices?: number;
 }) {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<Mode>("line");
+  const [mode, setMode] = useState<Mode>("heatmap");
   const [spectrum, setSpectrum] = useState<Spectrum | null>(null);
   const [spectrogram, setSpectrogram] = useState<Spectrogram | null>(null);
 
@@ -44,7 +44,13 @@ export function SpectrumPanel({
     if (mode === "line") {
       api.computeSpectrum(series, 256).then((s) => !cancelled && setSpectrum(s)).catch(() => !cancelled && setSpectrum(null));
     } else {
-      api.computeSpectrogram(series, heatmapSlices).then((s) => !cancelled && setSpectrogram(s)).catch(() => !cancelled && setSpectrogram(null));
+      // Each slice needs 16+ samples to produce a spectrum (see spectrogram() in
+      // crates/tb-core/src/analysis/spectrum.rs); a short window (just after a channel
+      // starts streaming) or a lower live sample rate than `heatmapSlices` assumes would
+      // otherwise make every slice fall short and the heatmap never render. Shrinking the
+      // slice count to what the data actually supports keeps it usable (coarser, not empty).
+      const slices = Math.max(1, Math.min(heatmapSlices, Math.floor(series.v.length / 20)));
+      api.computeSpectrogram(series, slices).then((s) => !cancelled && setSpectrogram(s)).catch(() => !cancelled && setSpectrogram(null));
     }
     return () => {
       cancelled = true;

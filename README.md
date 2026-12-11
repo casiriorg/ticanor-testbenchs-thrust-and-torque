@@ -3,7 +3,7 @@
 Test bench for drone motors and propellers: an Arduino Nano firmware that reads two load cells (thrust and torque),
 an accelerometer, an infrared RPM sensor and a PM03D power module (voltage and current), and drives one or two ESCs;
 and a desktop application that shows, records, replays, compares and exports the data, and runs eased throttle test
-profiles. Version 1.3.1: application, firmware and manual share this number.
+profiles. Version 1.3.2: application, firmware and manual share this number.
 
 ```
 firmware/   Arduino Nano firmware (.ino + modules) and a PC build of it for tests
@@ -139,7 +139,7 @@ npm run app:build      # build the executable and installers (output in app/targ
 npm run dev            # UI only, in a browser, with a mock backend
 ```
 
-No hardware? Press **Use simulator** in the application.
+No hardware? `npm run dev` runs the UI alone in a browser, with demo recordings to explore.
 
 Tests:
 

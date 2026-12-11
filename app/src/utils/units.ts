@@ -68,6 +68,17 @@ const CHANNEL_NAME_KEYS: Record<string, string> = { thrust: "lib.thrust", torque
 const CHANNEL_NAME_OVERRIDES: Record<string, string> = { rpm: "RPM", ir_level: "IR level", thrott2: "Throttle 2" };
 
 /**
+ * The PM03D power-monitor firmware names its two channels "V-226"/"I-226" or
+ * "V-228"/"I-228" (`PowerMonitorSensor.cpp`): the suffix is the detected chip
+ * (INA226 or INA228), kept because the two differ in resolution and full-scale.
+ * That detail belongs in a tooltip, not the title, so it is parsed out here.
+ */
+function parsePowerMonitorName(raw: string): { key: "voltage" | "current"; chip: string } | null {
+  const m = /^([vi])-(\d{3})$/i.exec(raw);
+  return m ? { key: m[1].toLowerCase() === "v" ? "voltage" : "current", chip: `INA${m[2]}` } : null;
+}
+
+/**
  * Display label for a raw firmware channel name (`ChannelDescriptor.name`), localised to
  * the active language where a translation exists (e.g. "thrust" becomes "Empuje" in
  * Spanish). Otherwise falls back to a readable label: "acc1_x" (MPU6050 unit 1, X axis)
@@ -75,6 +86,8 @@ const CHANNEL_NAME_OVERRIDES: Record<string, string> = { rpm: "RPM", ir_level: "
  * would give.
  */
 export function prettyChannelName(raw: string): string {
+  const power = parsePowerMonitorName(raw);
+  if (power) return i18n.t(`lib.${power.key}`);
   const key = CHANNEL_NAME_KEYS[raw.toLowerCase()];
   if (key) return i18n.t(key);
   const accel = /^acc(\d+)_([xyz])$/i.exec(raw);
@@ -82,6 +95,13 @@ export function prettyChannelName(raw: string): string {
   const override = CHANNEL_NAME_OVERRIDES[raw.toLowerCase()];
   if (override) return override;
   return raw.charAt(0).toUpperCase() + raw.slice(1);
+}
+
+/** Tooltip text for `prettyChannelName`'s PM03D case, or `null` for channels with
+ * nothing extra to say (everything but the two power-monitor channels). */
+export function channelInfoTip(raw: string): string | null {
+  const power = parsePowerMonitorName(raw);
+  return power ? i18n.t("live.powerChip", { chip: power.chip }) : null;
 }
 
 export function formatDuration(seconds: number): string {

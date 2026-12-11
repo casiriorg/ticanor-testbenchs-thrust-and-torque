@@ -16,7 +16,6 @@ content into the main docs, delete the spec here and update this table. Order re
 | [cage.md](cage.md) | Propeller guard (PVC and steel mesh); hardware, build before propeller tests |
 | [metal-parts.md](metal-parts.md) | Replace the ASA head parts with aluminium, starting with D |
 | [head-mechanics.md](head-mechanics.md) | Shaft retention, two-way torque, pivot friction, cable clips |
-| [esc-calibration.md](esc-calibration.md) | Guided ESC throttle-range calibration |
 | [closed-loop-control.md](closed-loop-control.md) | Hold a thrust or RPM target |
 | [analysis-extras.md](analysis-extras.md) | Order analysis, library management, parts catalogue, port picker |
 | [release-and-installers.md](release-and-installers.md) | Windows installer, CI releases, signing |

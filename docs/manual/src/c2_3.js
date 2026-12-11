@@ -194,7 +194,6 @@ module.exports = (h) => {
     '**Tasa del HX711.** Verificar que los módulos funcionen a 80 SPS. En la mayoría de los módulos esto requiere poner el pin RATE en alto (cortar la pista o cambiar el puente de soldadura). Si el módulo no permite modificar RATE, el banco funciona a 10 SPS con menor capacidad para seguir escalones y rampas ({sec:muestreo}).',
     '**Aplicación.** Instalar Ticanor Testbench con el instalador de Windows (MSI o ejecutable de instalación) publicado en el repositorio [@repo], o compilar desde el código fuente con Rust, Node.js 20 o superior y los requisitos de Tauri para el sistema operativo (*npm install* y *npm run app:dev* dentro de *app/*).',
     '**Análisis en Python.** Dentro de *analysis/*, crear un entorno virtual, instalar *requirements.txt* y abrir los cuadernos con *jupyter lab notebooks* ({sec:python}).',
-    '**Prueba sin hardware.** La opción «Usar simulador» de la aplicación permite recorrer todas las funciones antes de conectar la placa.',
   ]);
   h.H2('Verificación del ensamblaje', 'verif-ensamblaje');
   h.Tab('verif-ens', 'Lista de verificación del ensamblaje', ['Verificación', 'Criterio de aceptación'], [
@@ -352,7 +351,7 @@ module.exports = (h) => {
     ['Golpe, caída, sobrecarga o desmontaje del cabezal', 'Calibración base de ambos canales.'],
     ['Verificación rápida fuera de tolerancia', 'Calibración base del canal afectado.'],
     ['Un mes de uso desde la última calibración base', 'Calibración base de ambos canales.'],
-    ['Cambio o reubicación del PM03D o del sensor infrarrojo', 'Calibración de tensión y corriente, o comprobación de la velocidad ({sec:cal-electrica}).'],
+    ['Reubicación o cambio del sensor infrarrojo', 'Comprobación de la velocidad ({sec:cal-electrica}).'],
     ['Inicio de una sesión de ensayos; cambio de motor o de hélice; transporte del banco', 'Verificación rápida ({sec:verif-rapida}), que incluye la tara.'],
     ['Antes de cada grabación; después del calentamiento; aviso de tara antigua en la aplicación', 'Tara ({sec:tara}).'],
   ], [5200, 4160]);
@@ -380,7 +379,7 @@ module.exports = (h) => {
   h.N([
     'En «Dispositivo», sección «Calibración», elegir el canal de empuje. La «Relación de fuerza» es 1 cuando la masa actúa directamente en la dirección del empuje; si se usa una palanca, se introduce su relación.',
     'Con el hilo montado y sin masa, introducir 0 g y pulsar «Capturar punto». Mantener el banco quieto durante el tiempo de captura (3 s por defecto).',
-    'Colgar cada masa, introducir su valor y capturar. Los puntos deben cubrir con margen el empuje máximo esperado de los ensayos sin superar el 80 % de FS; por ejemplo, 0, 1000, 2000, 4000, 6000 y 8000 g. Las masas sugeridas por la aplicación son solo una guía. Una nueva captura con la misma masa reemplaza la anterior.',
+    'Colgar cada masa, introducir su valor y capturar. Los puntos deben cubrir con margen el empuje máximo esperado de los ensayos sin superar el 80 % de FS; por ejemplo, 0, 500, 1000, 2000 y 3000 g, las masas que la aplicación sugiere por defecto y que son solo una guía. Una nueva captura con la misma masa reemplaza la anterior.',
     'Repetir las capturas en descarga (de la masa mayor a cero) para evaluar la histéresis.',
     'Revisar el ajuste según {sec:cal-criterios} y pulsar «Aplicar y guardar en la placa».',
   ]);
@@ -391,7 +390,7 @@ module.exports = (h) => {
     'En «Dispositivo», sección «Calibración», elegir el canal de torque y confirmar que «Brazo de calibración (mm)» coincide con la distancia L medida.',
     'Montar la palanca nivelada, del lado que corresponde a la posición de la celda ({sec:orient-torque}). Su propio peso actúa como precarga y mantiene el vástago en contacto con la celda.',
     'Sin masa colgada, introducir 0 g y capturar el primer punto; así el torque del peso de la palanca queda incluido en el offset.',
-    'Colgar cada masa y capturar. Con L = 100 mm, las masas de 100, 200, 500 y 1000 g producen hasta 0,98 N·m y una fuerza de unos 32 N sobre la celda. Los puntos deben cubrir con margen el torque máximo esperado de los ensayos.',
+    'Colgar cada masa y capturar. Con L = 100 mm, las masas que la aplicación sugiere por defecto, 100, 200 y 500 g, producen hasta 0,49 N·m y una fuerza de unos 16 N sobre la celda. Los puntos deben cubrir con margen el torque máximo esperado de los ensayos.',
     'Repetir las capturas en descarga, revisar el ajuste según {sec:cal-criterios} y pulsar «Aplicar y guardar en la placa».',
   ]);
   h.H2('Criterios de aceptación y verificaciones complementarias', 'cal-criterios');
@@ -417,13 +416,21 @@ module.exports = (h) => {
     ['Mayor que 2 %', 'Problema mecánico', 'Buscar fricción, tensión de cables ({sec:cables}), contacto del vástago o tornillos flojos; corregir y recalibrar antes de activar la corrección.'],
   ], [2000, 3000, 4360]);
   h.P('La corrección está desactivada por defecto, se aplica solo en el PC y nunca modifica la EEPROM de la placa. Las cuentas crudas siguen en el CSV y *session.json* indica si se aplicó, de modo que el paquete de Python puede rehacerla o deshacerla. La medición se repite con cada calibración base; si se recalibra un solo canal, la aplicación marca los coeficientes como desactualizados hasta una nueva medición.');
-  h.H2('Calibrar tensión, corriente y velocidad', 'cal-electrica');
+  h.H2('Calibrar velocidad', 'cal-electrica');
+  h.P('La tensión y la corriente del PM03D no se calibran en campo: la aplicación usa la escala nominal de fábrica (resistencia de derivación de 500 µΩ del módulo Holybro y los LSB del chip detectado, INA226 o INA228), igual que hace un controlador de vuelo con su módulo de potencia. Una lectura de corriente negativa se recorta a cero, porque este banco nunca conduce corriente en sentido contrario; no es un error. Si la tensión se aleja de forma sistemática y repetible de un multímetro de referencia, sospechar primero del cableado o de una variante distinta de chip antes que de la escala.');
   h.B([
-    '**Tensión.** Con la batería conectada y el motor detenido, comparar la lectura con un multímetro a dos o tres niveles de carga de la batería y ajustar la escala en «Dispositivo».',
-    '**Cero de corriente.** Tarar el canal de corriente con la batería conectada y la salida desarmada.',
-    '**Escala de corriente.** Comparar con una pinza amperimétrica a un acelerador estable medio y alto (primero sin hélice y luego con hélice dentro de la jaula), o con una carga resistiva conocida. La exactitud se juzga a corriente media y alta.',
     '**Velocidad.** Configurar los pulsos por vuelta en «Dispositivo» (una marca reflectiva equivale a 1) y comparar con un tacómetro manual a tres velocidades; el objetivo es un error menor que 1 % entre 1000 y 10 000 rpm. Si la lectura salta a baja velocidad, aumentar el período mínimo válido o ajustar el umbral del módulo observando su señal analógica.',
   ]);
+  h.H2('Calibrar el ESC', 'cal-esc');
+  h.P('Esta calibración no mide nada del banco: enseña al ESC el rango exacto de la señal que esta placa envía (los microsegundos de pulso mínimo y máximo configurados en «Dispositivo» → «Salida»), para que el 0 % y el 100 % de la aplicación coincidan con el reposo y el máximo del propio ESC. Es opcional: casi todos los ESC vienen de fábrica calibrados a un rango estándar (1000 a 2000 µs) que ya funciona sin este paso. Se repite si la placa se configuró con pulsos fuera de ese estándar, o si el ESC se cambia por uno de fabricante distinto.');
+  h.Warn('Riesgo', 'El procedimiento envía la señal de acelerador a su máximo antes de conectar la batería al ESC. Retirar siempre la hélice y despejar la zona del eje del motor antes de empezar.');
+  h.N([
+    'En «Dispositivo» → «Calibración de ESC», con el modo de acelerador en «Placa de adquisición (PWM)» y la salida desarmada, pulsar «Iniciar calibración».',
+    'Confirmar que la hélice está retirada y la zona despejada; el asistente arma la salida y lleva la señal al máximo configurado (100 % salvo que el límite de acelerador de «Ajustes» esté por debajo; en ese caso el asistente lo indica).',
+    'Conectar la batería al ESC y esperar sus pitidos de confirmación (normalmente dos tonos), luego pulsar «Siguiente».',
+    'El asistente lleva la señal a 0 %; esperar la confirmación final del ESC (otro pitido o una melodía corta) y pulsar «Finalizar». La salida queda desarmada.',
+  ]);
+  h.P('El paro físico y el botón de parada de la aplicación detienen el procedimiento en cualquier paso, igual que durante un ensayo normal ({sec:paro-fisico}).');
   h.H2('Tarar', 'tara');
   h.P('La tara fija el offset con la carga presente y no modifica la escala ({sec:cal-conceptos}). Se hace con el montaje del ensayo completo (motor, hélice, cables y precarga si la hay), la salida desarmada y el motor detenido.');
   h.N([

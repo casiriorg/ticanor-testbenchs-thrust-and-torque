@@ -45,8 +45,6 @@ export function SafetyBar() {
     <header className="safety-bar">
       <div className="bar-group">
         <span className={`chip conn-${c.state}`} title={connectionText}>{connectionText}</span>
-        {snapshot.simulated && <span className="chip sim">{t("conn.simulated")}</span>}
-        {!connected && c.state !== "connecting" && <button onClick={() => void run(() => api.connectSimulator())}>{t("conn.useSimulator")}</button>}
         {connected && actuator !== "armed" && !snapshot.recording && <button className="link" onClick={() => void run(() => api.disconnect())}>{t("conn.disconnect")}</button>}
         {connected && snapshot.link.frames_lost > 0 && <span className="chip warn">{t("conn.framesLost", { count: snapshot.link.frames_lost })}</span>}
       </div>

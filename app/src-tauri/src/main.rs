@@ -39,7 +39,6 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             controllers::connection::get_snapshot,
             controllers::connection::list_ports,
-            controllers::connection::connect_simulator,
             controllers::connection::connect_port,
             controllers::connection::disconnect,
             controllers::connection::select_driver,

@@ -38,7 +38,7 @@ const reference: Reference = {
     propeller_direction: ["CW", "CCW"], propeller_blades: [2, 3], esc_protocol: ["PWM", "DShot300"],
     battery_chemistry: ["LiPo", "Li-ion"], battery_cells: [4, 6],
   },
-  default_settings: settings, data_dir: "Documents/ThrustBench (browser mock)", app_version: "1.3.1-mock", protocol_version: 2,
+  default_settings: settings, data_dir: "Documents/ThrustBench (browser mock)", app_version: "1.3.2-mock", protocol_version: 2,
 };
 
 function channel(id: number, sensor_type: number, unit: number, scale: number, name: string): ChannelDescriptor {
@@ -82,7 +82,7 @@ function alarm(level_: Alarm["level"], code: string, message: string) {
 function snapshot(): BenchSnapshot {
   return {
     connection: connected ? { state: "connected", port: "simulator" } : { state: "searching" },
-    simulated: connected, device: connected ? { protocol_version: 2, firmware: "1.3.1", uid: globals.device_uid, channel_count: channels.length, capabilities: 1 | 4, defaults_loaded: false } : null,
+    simulated: connected, device: connected ? { protocol_version: 2, firmware: "1.3.2", uid: globals.device_uid, channel_count: channels.length, capabilities: 1 | 4, defaults_loaded: false } : null,
     channels: connected ? channels : [],
     status: connected ? {
       actuator, streaming: true, config_dirty: false, defaults_loaded: false, tx_overflow: false,
@@ -566,7 +566,6 @@ export const mockBackend: Backend = {
   async confirm(message) { return window.confirm(message); },
   async getSnapshot() { return snapshot(); },
   async listPorts() { return []; },
-  async connectSimulator() { connected = true; },
   async connectPort() { connected = true; },
   async disconnect() { need(actuator !== "armed", "disarm before disconnecting"); need(!recording, "stop the recording before disconnecting"); connected = false; driver = null; },
   async selectDriver(kind) { need(actuator !== "armed", "disarm before changing the throttle mode"); driver = kind; },

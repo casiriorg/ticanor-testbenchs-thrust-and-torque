@@ -1,32 +1,27 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { CalibrationIcon, DeviceIcon, GaugeIcon, SettingsIcon } from "../components/Icons";
+import { CalibrationIcon, DeviceIcon, GaugeIcon, SettingsIcon, WarningIcon } from "../components/Icons";
 import { InfoTip } from "../components/InfoTip";
-import { NumberField, Section, SelectField } from "../components/Fields";
+import { EscCalibrationDialog } from "../components/EscCalibrationDialog";
+import { NumberField, Section, SelectField, ToggleField } from "../components/Fields";
 import { api } from "../services/backend";
 import type { AppSettings, CalFit, ChannelDescriptor } from "../services/types";
 import { CHANNEL_FIELD, SENSOR } from "../services/types";
 import { useBench } from "../stores/benchStore";
 import { prettyChannelName } from "../utils/units";
 
-/** Board settings shown in the form, in display order. Percent fields are stored as 0..10000. */
-const GLOBAL_FIELDS: { name: string; percent?: boolean; choices?: { value: number; key: string }[]; rateOptions?: boolean; info?: string }[] = [
+type GlobalField = { name: string; percent?: boolean; choices?: { value: number; key: string }[]; rateOptions?: boolean; info?: string };
+
+/** Board settings with no protective role: ESC signal timing and sensor wiring/identification.
+ * Changing these cannot by itself let the motor do something unsafe. */
+const OUTPUT_FIELDS: GlobalField[] = [
   { name: "pwm_min_us" },
   { name: "pwm_max_us" },
   { name: "pwm_freq_hz" },
-  { name: "throttle_max", percent: true },
-  { name: "slew_per_sec", percent: true, info: "device.slewInfo" },
-  { name: "watchdog_ms", info: "device.watchdogInfo" },
   { name: "disarmed_output", choices: [{ value: 0, key: "minPulse" }, { value: 1, key: "noSignal" }] },
   { name: "rate_pin", info: "device.ratePinInfo" },
   { name: "rate_sps", rateOptions: true, info: "device.rateSpsInfo" },
-  { name: "current_max_ma", info: "device.currentMaxInfo" },
-  { name: "current_trip_ms" },
-  { name: "voltage_min_mv", info: "device.voltageMinInfo" },
-  { name: "buzzer_pin", info: "device.pin255Info" },
-  { name: "estop_sense_pin", info: "device.pin255Info" },
-  { name: "estop_sense_active", choices: [{ value: 0, key: "levelLow" }, { value: 1, key: "levelHigh" }] },
   { name: "pm_i2c_addr", info: "device.pmAddrInfo" },
   { name: "pm_shunt_micro_ohm" },
   { name: "rpm_pulses_per_rev" },
@@ -34,6 +29,21 @@ const GLOBAL_FIELDS: { name: string; percent?: boolean; choices?: { value: numbe
   { name: "ir_diagnostic_enabled", choices: [{ value: 0, key: "off" }, { value: 1, key: "on" }] },
   { name: "accel1_enabled", choices: [{ value: 0, key: "off" }, { value: 1, key: "on" }] },
   { name: "accel2_enabled", choices: [{ value: 0, key: "off" }, { value: 1, key: "on" }] },
+];
+
+/** The firmware's half of the safety layering (the other half is `SafetySupervisor`
+ * on the PC, under Settings > Safety limits): ceiling, rise limit, watchdog and the
+ * electrical/e-stop trips (see ../docs/safety.md). */
+const SAFETY_FIELDS: GlobalField[] = [
+  { name: "throttle_max", percent: true },
+  { name: "slew_per_sec", percent: true, info: "device.slewInfo" },
+  { name: "watchdog_ms", info: "device.watchdogInfo" },
+  { name: "current_max_ma", info: "device.currentMaxInfo" },
+  { name: "current_trip_ms" },
+  { name: "voltage_min_mv", info: "device.voltageMinInfo" },
+  { name: "buzzer_pin", info: "device.pin255Info" },
+  { name: "estop_sense_pin", info: "device.pin255Info" },
+  { name: "estop_sense_active", choices: [{ value: 0, key: "levelLow" }, { value: 1, key: "levelHigh" }] },
 ];
 
 function ChannelRow({ channel }: { channel: ChannelDescriptor }) {
@@ -86,8 +96,10 @@ function ChannelRow({ channel }: { channel: ChannelDescriptor }) {
   );
 }
 
-function BoardSettings() {
-  const { t } = useTranslation();
+/** Loads/writes the board's global (non-channel) EEPROM parameters. Shared by the
+ * Output and Safety sections, which are two views onto the same parameter blob.
+ * `enabled` is false while there is no device, so it never queries one that isn't there. */
+function useBoardParams(enabled: boolean) {
   const run = useBench((s) => s.run);
   const dirty = useBench((s) => s.snapshot?.status?.config_dirty ?? false);
   const armed = useBench((s) => s.snapshot?.actuator === "armed");
@@ -95,11 +107,11 @@ function BoardSettings() {
   const [message, setMessage] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
+    if (!enabled) return;
     const loaded = await run(() => api.getGlobalParams());
     if (loaded) setValues(loaded);
-  }, [run]);
+  }, [run, enabled]);
   useEffect(() => void reload(), [reload]);
-  if (!values) return <p className="muted">{t("common.loading")}</p>;
 
   // Each field is written to the board when it loses focus or changes.
   const write = async (name: string, shown: number | null, percent?: boolean) => {
@@ -109,33 +121,58 @@ function BoardSettings() {
     await reload();
   };
 
+  return { values, armed, dirty, message, setMessage, run, reload, write };
+}
+
+function BoardFieldsGrid({ fields, values, armed, write }: { fields: GlobalField[]; values: Record<string, number>; armed: boolean; write: (name: string, shown: number | null, percent?: boolean) => void }) {
+  const { t } = useTranslation();
   return (
-    <>
-      <div className="form-grid">
-        {GLOBAL_FIELDS.map((f) => {
-          const shown = f.percent ? values[f.name] / 100 : values[f.name];
-          if (f.choices) {
-            return <SelectField key={f.name} id={`g-${f.name}`} label={t(`device.${f.name}`)} info={f.info && t(f.info)} value={values[f.name]} options={f.choices.map((c) => ({ value: c.value, label: t(`device.${c.key}`) }))} onChange={(v) => void write(f.name, v)} />;
-          }
-          if (f.rateOptions) {
-            return <SelectField key={f.name} id={`g-${f.name}`} label={t(`device.${f.name}`)} info={f.info && t(f.info)} value={values[f.name]} options={[10, 80].map((v) => ({ value: v, label: String(v) }))} onChange={(v) => void write(f.name, v)} />;
-          }
+    <div className="form-grid">
+      {fields.map((f) => {
+        const shown = f.percent ? values[f.name] / 100 : values[f.name];
+        if (f.choices) {
+          const [off, on] = f.choices;
           return (
-            <label key={f.name} className="field" htmlFor={`g-${f.name}`}>
-              <span className="field-label">{t(`device.${f.name}`)}{f.info && <InfoTip text={t(f.info)} />}</span>
-              <input id={`g-${f.name}`} type="number" disabled={armed} defaultValue={shown} key={`${f.name}-${shown}`} onBlur={(e) => e.target.valueAsNumber !== shown && void write(f.name, Number.isNaN(e.target.valueAsNumber) ? null : e.target.valueAsNumber, f.percent)} />
-            </label>
+            <ToggleField
+              key={f.name}
+              id={`g-${f.name}`}
+              label={t(`device.${f.name}`)}
+              info={f.info && t(f.info)}
+              value={values[f.name]}
+              options={[{ value: off.value, label: t(`device.${off.key}`) }, { value: on.value, label: t(`device.${on.key}`) }]}
+              disabled={armed}
+              onChange={(v) => void write(f.name, v)}
+            />
           );
-        })}
-      </div>
-      <div className="row">
-        {dirty && <span className="chip warn">{t("device.dirty")}</span>}
-        {message && <span className="small">{message}</span>}
-        <span className="grow" />
-        <button disabled={armed} onClick={() => void run(() => api.loadDeviceDefaults()).then(reload)}>{t("device.loadDefaults")}</button>
-        <button id="save-eeprom" className="primary" disabled={armed} onClick={() => void run(() => api.saveDeviceConfig()).then((ok) => ok !== undefined && setMessage(t("device.saved")))}>{t("device.saveEeprom")}</button>
-      </div>
-    </>
+        }
+        if (f.rateOptions) {
+          return <SelectField key={f.name} id={`g-${f.name}`} label={t(`device.${f.name}`)} info={f.info && t(f.info)} value={values[f.name]} options={[10, 80].map((v) => ({ value: v, label: String(v) }))} onChange={(v) => void write(f.name, v)} />;
+        }
+        return (
+          <label key={f.name} className="field" htmlFor={`g-${f.name}`}>
+            <span className="field-label">{t(`device.${f.name}`)}{f.info && <InfoTip text={t(f.info)} />}</span>
+            <input id={`g-${f.name}`} type="number" disabled={armed} defaultValue={shown} key={`${f.name}-${shown}`} onBlur={(e) => e.target.valueAsNumber !== shown && void write(f.name, Number.isNaN(e.target.valueAsNumber) ? null : e.target.valueAsNumber, f.percent)} />
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Save/load-defaults controls for the board's global parameters. Shown once (under
+ * Safety, the last of the two sections sharing this parameter blob), not per-section,
+ * since both act on the whole blob at once. */
+function BoardFooter({ board }: { board: ReturnType<typeof useBoardParams> }) {
+  const { t } = useTranslation();
+  const { armed, dirty, message, setMessage, run, reload } = board;
+  return (
+    <div className="row">
+      {dirty && <span className="chip warn">{t("device.dirty")}</span>}
+      {message && <span className="small">{message}</span>}
+      <span className="grow" />
+      <button disabled={armed} onClick={() => void run(() => api.loadDeviceDefaults()).then(reload)}>{t("device.loadDefaults")}</button>
+      <button id="save-eeprom" className="primary" disabled={armed} onClick={() => void run(() => api.saveDeviceConfig().then(() => true)).then((ok) => ok && setMessage(t("device.saved")))}>{t("device.saveEeprom")}</button>
+    </div>
   );
 }
 
@@ -313,14 +350,14 @@ export function DeviceView() {
   const { t } = useTranslation();
   const snapshot = useBench((s) => s.snapshot)!;
   const device = snapshot.device;
+  const board = useBoardParams(!!device);
+  const [calibratingEsc, setCalibratingEsc] = useState(false);
   if (!device) return <p className="muted empty">{t("device.needConnection")}</p>;
   const cells = snapshot.channels.filter((c) => c.sensor_type <= 3);
+  const canCalibrateEsc = snapshot.driver === "nano_pwm" && snapshot.actuator === "disarmed";
 
   return (
     <div className="stack">
-      <Section title={t("device.info")} icon={<DeviceIcon />}>
-        <p>{t("device.firmware")} <strong>{device.firmware}</strong> · {t("device.protocol")} <strong>{device.protocol_version}</strong> · {t("device.uid")} <span className="mono">{device.uid.toString(16).toUpperCase().padStart(8, "0")}</span></p>
-      </Section>
       <Section title={t("device.channels")} icon={<GaugeIcon />}>
         <div className="table-scroll">
           <table>
@@ -328,9 +365,43 @@ export function DeviceView() {
             <tbody>{cells.map((c) => <ChannelRow key={c.id} channel={c} />)}</tbody>
           </table>
         </div>
+        {board.values && (
+          <div className="row">
+            <span className="muted small">{t("device.channelsSaveHint")}</span>
+            {board.dirty && <span className="chip warn">{t("device.dirty")}</span>}
+            {board.message && <span className="small">{board.message}</span>}
+            <span className="grow" />
+            <button disabled={board.armed} onClick={() => void board.run(() => api.saveDeviceConfig().then(() => true)).then((ok) => ok && board.setMessage(t("device.saved")))}>{t("device.saveEeprom")}</button>
+          </div>
+        )}
       </Section>
       <Section title={t("device.calibration")} info={t("device.calibrationInfo")} icon={<CalibrationIcon />}><Calibration channels={snapshot.channels} /></Section>
-      <Section title={t("device.board")} info={t("device.boardInfo")} icon={<SettingsIcon />}><BoardSettings /></Section>
+      {board.values && (
+        <>
+          <Section title={t("device.output")} info={t("device.outputInfo")} icon={<SettingsIcon />}>
+            <BoardFieldsGrid fields={OUTPUT_FIELDS} values={board.values} armed={board.armed} write={board.write} />
+          </Section>
+          <Section title={t("device.escCal.section")} info={t("device.escCal.sectionInfo")} icon={<CalibrationIcon />}>
+            <div className="row">
+              <span className="grow" />
+              <button disabled={!canCalibrateEsc} onClick={() => setCalibratingEsc(true)}>{t("device.escCal.start")}…</button>
+            </div>
+            {!canCalibrateEsc && (
+              <p className="muted small">
+                {snapshot.driver !== "nano_pwm" ? t("device.escCal.needDriver") : t("device.escCal.needDisarmed")}
+              </p>
+            )}
+          </Section>
+          <Section title={t("device.safety")} info={t("device.safetyInfo")} icon={<WarningIcon />} danger>
+            <BoardFieldsGrid fields={SAFETY_FIELDS} values={board.values} armed={board.armed} write={board.write} />
+            <BoardFooter board={board} />
+          </Section>
+        </>
+      )}
+      <Section title={t("device.info")} icon={<DeviceIcon />}>
+        <p>{t("device.firmware")} <strong>{device.firmware}</strong> · {t("device.protocol")} <strong>{device.protocol_version}</strong> · {t("device.uid")} <span className="mono">{device.uid.toString(16).toUpperCase().padStart(8, "0")}</span></p>
+      </Section>
+      {calibratingEsc && <EscCalibrationDialog onClose={() => setCalibratingEsc(false)} />}
     </div>
   );
 }

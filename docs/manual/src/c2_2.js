@@ -21,7 +21,7 @@ module.exports = (h) => {
     ['Paro físico', 'Hongo de 22 mm con dos contactos NC, uno en serie con la señal de cada ESC ({sec:paro-fisico})'],
     ['Alimentación del motor', 'Batería LiPo de hasta 6S (límite del PM03D), con corte físico y fusible'],
     ['Material de piezas impresas', 'ASA (acrilonitrilo estireno acrilato)'],
-    ['Software de PC', 'Ticanor Testbench v1.3.1 (Tauri 2, Rust, React) para Windows; compatible con Linux'],
+    ['Software de PC', 'Ticanor Testbench v1.3.2 (Tauri 2, Rust, React) para Windows; compatible con Linux'],
     ['Análisis fuera de línea', 'Paquete de Python *thrustbench_analysis* y cuadernos Jupyter'],
   ], [3000, 6360]);
   h.H2('Cadena de medición y resolución', 'cadena-medicion');
@@ -178,7 +178,7 @@ module.exports = (h) => {
   h.Fig('ui-real', 'ui_monitor_real.png', 'Vista «Monitor» conectada a la placa real en modo manual, con las celdas en valores nominales.', 0.6);
   h.P('Al conectar por primera vez se elige el **modo de acelerador**: «Placa de adquisición (PWM)», en el que la aplicación genera la señal de los ESC con el mismo reloj de las mediciones, o «Manual», en el que el ESC se maneja con otro equipo y la aplicación solo mide y graba (Figura {fig:ui-dialogs}, izquierda). Armar siempre pasa por un diálogo cuya casilla de confirmación empieza desmarcada y que muestra los límites activos, las advertencias de tara o calibración y la regla del paro físico (Figura {fig:ui-dialogs}, derecha).', { anchor: 'def-modo', title: 'Modo de acelerador' });
   h.Fig('ui-dialogs', 'ui_dialogs.png', 'Diálogos de seguridad: selección del modo de acelerador (izquierda) y armado con límites activos y advertencia de celdas sin calibrar (derecha).', 1.0);
-  h.P('La vista «Dispositivo» (Figura {fig:ui-device}) muestra la versión de firmware, la configuración de cada canal (activo, ganancia, invertido, offset, escala y estado de calibración), el asistente de calibración con la medición de la diafonía ({sec:cal-empuje}, {sec:cal-torque} y {sec:diafonia}), la última verificación de un punto de cada celda y los parámetros de salida y seguridad almacenados en la placa, incluidos los cortes por corriente y tensión. La vista «Ajustes» agrupa idioma, tema, carpeta de grabaciones, unidades, [[gravedad local|gravedad]], límites de seguridad de la aplicación, formato CSV y geometría de calibración. La Figura {fig:ui-device} corresponde a la versión 0.1; en la versión 1.3 la vista incluye además los canales nuevos.');
+  h.P('La vista «Dispositivo» (Figura {fig:ui-device}) muestra la versión de firmware, la configuración de cada canal (activo, ganancia, invertido, offset, escala y estado de calibración), el asistente de calibración con la medición de la diafonía ({sec:cal-empuje}, {sec:cal-torque} y {sec:diafonia}), la última verificación de un punto de cada celda, los parámetros de salida y seguridad almacenados en la placa (incluidos los cortes por corriente y tensión) y la calibración de ESC guiada ({sec:cal-esc}). La vista «Ajustes» agrupa idioma, tema, carpeta de grabaciones, unidades, [[gravedad local|gravedad]], límites de seguridad de la aplicación, formato CSV y geometría de calibración. La Figura {fig:ui-device} corresponde a la versión 0.1; en la versión 1.3 la vista incluye además los canales nuevos.');
   h.Fig('ui-device', 'ui_device.png', 'Vista «Dispositivo»: celdas de carga, calibración y parámetros de salida y seguridad.', 0.8);
   h.H2('Formato de las grabaciones', 'formato');
   h.P('Cada grabación se guarda en una carpeta propia dentro de *Documentos/ThrustBench* (configurable), con nombre formado por fecha, hora, motor y hélice. La Tabla {tab:archivos} describe su contenido.');
@@ -187,9 +187,9 @@ module.exports = (h) => {
     ['*session.json*', 'Identificador, inicio, duración, estado (completa o recuperada), número de filas, descriptores de canal con la calibración vigente, coeficientes de diafonía y si se aplicó su corrección, modo de acelerador, gravedad usada, versión de la aplicación, el perfil ejecutado completo y los eventos (taras, verificaciones de un punto, paros con su causa, alarmas, inicio de cada segmento y ventanas de medición).'],
     ['*setup.json*', 'Montaje del ensayo: motor (marca, modelo, KV, estator, polos, masa, tipo, estado), hélice (marca, modelo, diámetro, paso, palas, material, sentido), ESC, batería y condiciones (operador, temperatura, altitud, notas).'],
   ], [1800, 7560]);
-  h.H2('Estructura del repositorio y cambios hasta la versión 1.3.1', 'repositorio');
+  h.H2('Estructura del repositorio y cambios hasta la versión 1.3.2', 'repositorio');
   h.P('El repositorio [@repo] se organiza en *firmware/* (firmware y su compilación para PC usada en pruebas), *app/* (núcleo, capa Tauri e interfaz), *analysis/* (paquete y cuadernos de Python), *hardware/* (modelo CAD y piezas imprimibles) y *docs/* (protocolo, arquitectura, seguridad, calibración, hardware, listado de elementos, ensamblaje, gestión de cables, este manual, especificaciones pendientes y registro de cambios). La Tabla {tab:cambios} resume los cambios desde la base inicial; el detalle de cada uno está en *docs/changelog/*.');
-  h.Tab('cambios', 'Cambios hasta la versión 1.3.1 (docs/changelog)', ['Versión', 'Cambio', 'Descripción'], [
+  h.Tab('cambios', 'Cambios hasta la versión 1.3.2 (docs/changelog)', ['Versión', 'Cambio', 'Descripción'], [
     ['0.1.0', 'Vista «Monitor» y límites', 'Renombre de la vista en vivo; líneas de referencia del límite de seguridad y del máximo de la celda en lecturas y gráficas.'],
     ['0.1.0', 'Exportación y espectrograma', 'Gráficas en PNG, JPEG y BMP; mapa de calor tiempo frecuencia; informe PDF y CSV por grabación; CSV de varias grabaciones.'],
     ['0.1.0', 'Publicación', 'Nombre Ticanor Testbench, licencia MIT, auditoría de licencias de terceros, instaladores de Windows e integración continua.'],
@@ -201,5 +201,6 @@ module.exports = (h) => {
     ['1.3', 'Calibración y datos', 'Verificación de un punto; medición y corrección opcional de la diafonía; exportación e importación con el formato de columnas de Tyto Robotics.'],
     ['1.3', 'Documentación', 'Esquemático, listado de elementos, gestión de cables, jaula, lista de validación y este manual en la versión 1.3.'],
     ['1.3.1', 'Interfaz', 'Capacidad de celda como valor numérico en vez de una lista fija de perfiles; espectro en vivo automático de cada celda y eje del acelerómetro en «Monitor»; mapa de calor tiempo-frecuencia calculado en una sola consulta; nombres de canal traducidos; corrección del cierre de la ventana en Windows.'],
+    ['1.3.2', 'Interfaz y calibración', 'Se retira «Usar simulador»; la corriente del PM03D ya no se calibra en campo y una lectura negativa se recorta a cero; primera versión de la calibración de ESC guiada en «Dispositivo»; guardado en la EEPROM visible junto a la tabla de celdas de carga.'],
   ], [1000, 2400, 5960]);
 };

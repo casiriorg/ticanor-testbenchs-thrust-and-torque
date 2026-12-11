@@ -22,7 +22,6 @@ export interface Backend {
 
   getSnapshot(): Promise<BenchSnapshot>;
   listPorts(): Promise<PortCandidate[]>;
-  connectSimulator(): Promise<void>;
   connectPort(port: string): Promise<void>;
   disconnect(): Promise<void>;
   selectDriver(kind: DriverKind): Promise<void>;

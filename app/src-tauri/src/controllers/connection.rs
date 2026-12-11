@@ -17,11 +17,6 @@ pub fn list_ports(state: State<'_, AppState>) -> Vec<PortCandidate> {
 }
 
 #[tauri::command(async)]
-pub fn connect_simulator(state: State<'_, AppState>) -> CommandResult<()> {
-    state.bench.connect_simulator()
-}
-
-#[tauri::command(async)]
 pub fn connect_port(state: State<'_, AppState>, port: String) -> CommandResult<()> {
     state.bench.connect_port(port)
 }
