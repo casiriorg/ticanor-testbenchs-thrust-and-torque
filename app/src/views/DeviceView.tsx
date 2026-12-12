@@ -358,7 +358,7 @@ export function DeviceView() {
 
   return (
     <div className="stack">
-      <Section title={t("device.channels")} icon={<GaugeIcon />}>
+      <Section title={t("device.channels")} info={t("device.channelsSaveHint")} icon={<GaugeIcon />}>
         <div className="table-scroll">
           <table>
             <thead><tr><th /><th>{t("device.enabled")}</th><th>{t("device.gain")}</th><th>{t("device.invert")}</th><th className="n">{t("device.offset")}</th><th className="n">{t("device.scale")}</th><th>{t("device.calibrated")}</th><th>{t("device.cellType")}</th></tr></thead>
@@ -367,7 +367,6 @@ export function DeviceView() {
         </div>
         {board.values && (
           <div className="row">
-            <span className="muted small">{t("device.channelsSaveHint")}</span>
             {board.dirty && <span className="chip warn">{t("device.dirty")}</span>}
             {board.message && <span className="small">{board.message}</span>}
             <span className="grow" />
@@ -384,13 +383,14 @@ export function DeviceView() {
           <Section title={t("device.escCal.section")} info={t("device.escCal.sectionInfo")} icon={<CalibrationIcon />}>
             <div className="row">
               <span className="grow" />
-              <button disabled={!canCalibrateEsc} onClick={() => setCalibratingEsc(true)}>{t("device.escCal.start")}…</button>
+              <button
+                disabled={!canCalibrateEsc}
+                title={!canCalibrateEsc ? (snapshot.driver !== "nano_pwm" ? t("device.escCal.needDriver") : t("device.escCal.needDisarmed")) : undefined}
+                onClick={() => setCalibratingEsc(true)}
+              >
+                {t("device.escCal.start")}…
+              </button>
             </div>
-            {!canCalibrateEsc && (
-              <p className="muted small">
-                {snapshot.driver !== "nano_pwm" ? t("device.escCal.needDriver") : t("device.escCal.needDisarmed")}
-              </p>
-            )}
           </Section>
           <Section title={t("device.safety")} info={t("device.safetyInfo")} icon={<WarningIcon />} danger>
             <BoardFieldsGrid fields={SAFETY_FIELDS} values={board.values} armed={board.armed} write={board.write} />

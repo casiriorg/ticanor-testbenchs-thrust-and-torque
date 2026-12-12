@@ -42,6 +42,14 @@ export function RecordDotIcon(props: IconProps) {
   return <Svg {...props}><circle cx="12" cy="12" r="8" /></Svg>;
 }
 
+export function PwmSignalIcon(props: IconProps) {
+  return <Svg {...props}><path d="M3 16h3V8h4v12h4V8h4v8h3" /></Svg>;
+}
+
+export function JoystickIcon(props: IconProps) {
+  return <Svg {...props}><circle cx="12" cy="5" r="2.4" /><path d="M12 7.4V14" /><rect x="6" y="14" width="12" height="6" rx="1.4" /></Svg>;
+}
+
 export function DisplayIcon(props: IconProps) {
   return <Svg {...props}><rect x="3" y="4" width="18" height="13" rx="1.5" /><path d="M8 21h8M12 17v4" /></Svg>;
 }

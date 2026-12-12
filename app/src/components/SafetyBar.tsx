@@ -5,6 +5,7 @@ import { api } from "../services/backend";
 import { useBench } from "../stores/benchStore";
 import { formatDuration } from "../utils/units";
 import { DriverDialog } from "./DriverDialog";
+import { JoystickIcon, PwmSignalIcon } from "./Icons";
 
 /**
  * Always-visible strip: connection, throttle mode, actuator state, recording
@@ -51,27 +52,31 @@ export function SafetyBar() {
 
       <div className="bar-group">
         {connected && (
-          <button className="chip button" disabled={actuator === "armed"} onClick={() => setChangingDriver(true)}>
-            {snapshot.driver ? t(`driver.${snapshot.driver}.name`) : t("driver.notChosen")}
-          </button>
+          <span
+            className={`state state-${actuator ?? "none"}`}
+            title={actuator === "e_stop" && snapshot.status?.estop_cause ? t(`safety.estopCause.${snapshot.status.estop_cause}`) : undefined}
+          >
+            {t(`actuator.${actuator ?? "none"}`)}
+          </span>
         )}
-        <span
-          className={`state state-${actuator ?? "none"}`}
-          title={actuator === "e_stop" && snapshot.status?.estop_cause ? t(`safety.estopCause.${snapshot.status.estop_cause}`) : undefined}
-        >
-          {t(`actuator.${actuator ?? "none"}`)}
-        </span>
         {snapshot.recording && <span className="chip rec">● {t("rec.active")} {formatDuration(snapshot.recording.elapsed_s)}</span>}
         {actuator === "e_stop" && snapshot.status?.estop_cause && snapshot.status.estop_cause !== "command" && (
           <span className="chip warn">{t(`safety.estopCause.${snapshot.status.estop_cause}`)}</span>
         )}
       </div>
 
-      <div className="bar-group">
-        {actuator === "e_stop" && <button onClick={() => void run(() => api.clearEstop())}>{t("safety.clearEstop")}</button>}
-        {actuator === "failsafe" && <button onClick={() => void run(() => api.disarm())} title={t("safety.failsafeHint")}>{t("safety.disarm")}</button>}
-        <button id="estop" className="estop" title={t("safety.estopHint")} onClick={() => void api.estop()}>{t("safety.estop")}</button>
-      </div>
+      {connected && (
+        <div className="bar-group">
+          <button className="chip button" disabled={actuator === "armed"} onClick={() => setChangingDriver(true)}>
+            {snapshot.driver === "nano_pwm" ? <PwmSignalIcon /> : snapshot.driver === "manual" ? <JoystickIcon /> : null}
+            {snapshot.driver ? t(`driver.${snapshot.driver}.name`) : t("driver.notChosen")}
+          </button>
+          <span className="bar-sep" />
+          {actuator === "e_stop" && <button onClick={() => void run(() => api.clearEstop())}>{t("safety.clearEstop")}</button>}
+          {actuator === "failsafe" && <button onClick={() => void run(() => api.disarm())} title={t("safety.failsafeHint")}>{t("safety.disarm")}</button>}
+          <button id="estop" className="estop" title={t("safety.estopHint")} onClick={() => void api.estop()}>{t("safety.estop")}</button>
+        </div>
+      )}
 
       {changingDriver && <DriverDialog onClose={() => setChangingDriver(false)} />}
     </header>

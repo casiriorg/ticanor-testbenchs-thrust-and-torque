@@ -168,7 +168,12 @@ function Detail({ loaded }: { loaded: Loaded }) {
     <>
       <Section
         title={label({ motor: [data.setup.motor.brand, data.setup.motor.model].filter(Boolean).join(" "), propeller: data.setup.propeller.brand, id: data.meta.id })}
-        aside={<span className="muted small">{new Date(data.meta.started_at).toLocaleString()} · {formatDuration(duration)} · {t(`state.${data.meta.state}`)}</span>}
+        aside={
+          <span className="muted small">
+            {new Date(data.meta.started_at).toLocaleString()} · {formatDuration(duration)}
+            {data.meta.state !== "complete" && <> · <span className={`chip ${data.meta.state === "recording" ? "rec" : "warn"}`}>{t(`state.${data.meta.state}`)}</span></>}
+          </span>
+        }
         icon={<RecordingsIcon />}
       >
         <div className="row tight">
@@ -379,7 +384,7 @@ export function RecordingsView() {
             onRemoveExternal={(i) => setExternals((e) => e.filter((_, j) => j !== i))}
           />
         )}
-        {selected && cache[selected] ? <Detail loaded={cache[selected]} /> : comparison.length + externals.length < 2 && <p className="muted empty">{t("lib.selectHint")}</p>}
+        {selected && cache[selected] ? <Detail loaded={cache[selected]} /> : comparison.length + externals.length < 2 && <div className="panel"><p className="muted empty">{t("lib.selectHint")}</p></div>}
       </div>
     </div>
   );
