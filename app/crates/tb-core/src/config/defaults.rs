@@ -89,6 +89,8 @@ pub fn defaults_json() -> Value {
     serde_json::from_str(DEFAULTS_JSON).expect("defaults.json is valid JSON")
 }
 
+/// Parses `defaults.json` once and keeps the typed result for the rest of
+/// the process's life.
 pub fn defaults() -> &'static Defaults {
     static CELL: OnceLock<Defaults> = OnceLock::new();
     CELL.get_or_init(|| serde_json::from_str(DEFAULTS_JSON).expect("defaults.json matches the Defaults type"))

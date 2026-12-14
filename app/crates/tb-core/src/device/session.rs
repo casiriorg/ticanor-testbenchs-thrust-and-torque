@@ -33,9 +33,13 @@ const LINK_TIMEOUT: Duration = Duration::from_millis(1500);
 /// Before the first frame the board may still be in its bootloader.
 const BOOT_GRACE: Duration = Duration::from_secs(6);
 
+/// Pushed from the worker thread to whoever holds the session's event
+/// receiver; `Lost` is always the last event, win or lose.
 #[derive(Debug)]
 pub enum SessionEvent {
+    /// A batch of converted samples, flushed about every 25 ms.
     Samples(Vec<Sample>),
+    /// The device's 10 Hz health report.
     Status(DeviceStatus),
     /// The link is gone; the session has ended. Carries the reason.
     Lost(String),
@@ -409,6 +413,8 @@ impl SessionHandle {
         Ok(channels)
     }
 
+    /// Reads one raw parameter field (see `docs/protocol.md` for the
+    /// scope/field layout); callers interpret the four bytes themselves.
     pub fn get_param(&self, scope: u8, field: u8) -> Result<[u8; 4]> {
         match self.request(Command::GetParam { scope, field }, 3)? {
             DeviceMessage::Param { value, .. } => Ok(value),
@@ -416,14 +422,18 @@ impl SessionHandle {
         }
     }
 
+    /// Writes one raw parameter field. Takes effect immediately in RAM; call
+    /// `save_config` to persist it to EEPROM.
     pub fn set_param(&self, scope: u8, field: u8, value: [u8; 4]) -> Result<()> {
         self.expect_ack(Command::SetParam { scope, field, value }, 3)
     }
 
+    /// Persists the current configuration to EEPROM.
     pub fn save_config(&self) -> Result<()> {
         self.expect_ack(Command::SaveConfig, 0)
     }
 
+    /// Resets configuration to the compiled defaults and persists it.
     pub fn load_defaults(&self) -> Result<()> {
         self.expect_ack(Command::LoadDefaults, 0)
     }

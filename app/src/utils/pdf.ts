@@ -26,6 +26,12 @@ function naOrNum(value: number | null, suffix: string, digits = 0): string | nul
   return value === null ? null : `${value.toFixed(digits)}${suffix}`;
 }
 
+/**
+ * Renders a one-recording PDF summary: header, setup, per-channel statistics, the event log,
+ * the throttle curve and, if supplied, a captured image of each channel's chart. `charts` is
+ * optional because the caller only has canvases to capture while the Recordings view with that
+ * chart is actually mounted; callers without one just get the summary without the pictures.
+ */
 export function buildRecordingPdf(
   data: RecordingData,
   curve: CurvePoint[],

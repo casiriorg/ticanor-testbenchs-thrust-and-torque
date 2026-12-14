@@ -9,6 +9,7 @@ import type { AppSettings } from "../services/types";
 import { useBench } from "../stores/benchStore";
 import { applyTheme, useTheme } from "../utils/theme";
 
+/** The "Settings" screen: language, data folder, units, safety ceilings, display and theme. */
 export function SettingsView() {
   const { t } = useTranslation();
   const stored = useBench((s) => s.settings)!;

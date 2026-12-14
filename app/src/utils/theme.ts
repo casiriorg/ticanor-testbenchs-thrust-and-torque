@@ -24,10 +24,6 @@ function readStored(): Theme {
   }
 }
 
-export function getTheme(): Theme {
-  return current;
-}
-
 export function applyTheme(theme: Theme) {
   current = theme;
   document.documentElement.dataset.theme = theme;

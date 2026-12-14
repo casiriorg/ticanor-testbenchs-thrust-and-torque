@@ -23,6 +23,7 @@ function Label({ label, info }: { label: string; info?: string }) {
   );
 }
 
+/** Plain single-line text input with a label and, optionally, a hint and an info tip. */
 export function TextField({ label, id, value, onChange, hint, info }: BaseProps & { value: string; onChange: (v: string) => void }) {
   return (
     <label className="field" htmlFor={id}>
@@ -119,6 +120,7 @@ export function ToggleField<T extends string | number>({
   );
 }
 
+/** Titled card grouping related fields; `aside` sits beside the title (e.g. a count or a button). */
 export function Section({ title, children, aside, info, icon, danger }: { title: string; children: ReactNode; aside?: ReactNode; info?: string; icon?: ReactNode; danger?: boolean }) {
   return (
     <section className={danger ? "panel panel-danger" : "panel"}>

@@ -5,6 +5,7 @@ import { useRef } from "react";
 
 import { ChartExportBar } from "./ChartExport";
 
+/** One recording's curve: `points` need not share x values with any other curve on the chart. */
 export interface Curve {
   label: string;
   color: string;
@@ -33,6 +34,7 @@ function niceTicks(max: number, count = 5): number[] {
   return ticks;
 }
 
+/** Hand-drawn SVG line chart of one or more independent-x curves, with axis ticks and a legend. */
 export function CurveChart({ curves, xLabel, yLabel, height = 240, exportName }: CurveChartProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const all = curves.flatMap((c) => c.points).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));

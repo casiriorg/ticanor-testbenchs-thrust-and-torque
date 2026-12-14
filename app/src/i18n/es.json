@@ -14,6 +14,18 @@
     "save": "Guardar",
     "remove": "Quitar"
   },
+  "error": {
+    "io": "Error de entrada/salida",
+    "serial": "Error del puerto serie",
+    "protocol": "Error de protocolo",
+    "timeout": "El dispositivo no respondió a tiempo",
+    "rejected": "El dispositivo rechazó el comando",
+    "not_connected": "No hay ningún dispositivo conectado",
+    "safety": "Bloqueado por una regla de seguridad",
+    "recording": "Error de grabación",
+    "invalid": "Entrada no válida",
+    "format": "Error en el formato de los datos"
+  },
   "conn": {
     "idle": "Sin conexión",
     "searching": "Buscando la placa…",
@@ -105,6 +117,14 @@
     "deleteSaved": "Eliminar perfil",
     "valid": "Dentro del límite, termina en 0 %, pendiente correcta",
     "measuring": "ventana de medición activa",
+    "templates": {
+      "staircaseReturn": { "name": "Escalera con retorno a cero", "description": "Mantiene cada nivel y vuelve a 0 % entre escalones. Ideal para curvas de empuje contra acelerador sin acumular calor." },
+      "continuousStaircase": { "name": "Escalera continua", "description": "Un nivel tras otro sin enfriar entre escalones. Más rápida que la escalera con retorno a cero, pero calienta más." },
+      "warmUp": { "name": "Calentamiento", "description": "Niveles bajos y breves con pausas largas, para llevar el motor y los rodamientos a temperatura antes de un ensayo." },
+      "slowRamp": { "name": "Rampa lenta de ida y vuelta", "description": "Rampa lineal hasta el nivel máximo y de vuelta. Muestra histéresis y resonancias." },
+      "stepResponse": { "name": "Respuesta a un escalón suavizado", "description": "Salta entre dos niveles con las transiciones más cortas que permite el límite de pendiente, para medir qué tan rápido responden el motor y la hélice." },
+      "enduranceHold": { "name": "Resistencia sostenida", "description": "Un nivel largo, con entrada y salida suavizadas, para ver deriva y calentamiento en el tiempo." }
+    },
     "name": "Nombre",
     "softSlope": "Límite suave (%/s)",
     "endAtZero": "Terminar en 0 %",

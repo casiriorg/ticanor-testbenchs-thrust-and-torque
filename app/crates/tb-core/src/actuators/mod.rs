@@ -8,14 +8,19 @@ use crate::device::SessionHandle;
 use crate::domain::{ActuatorState, DriverKind};
 use crate::error::{Error, Result};
 
+/// One way of putting a throttle fraction onto an ESC. `Bench` talks only to
+/// this trait, never to a concrete driver, so throttle modes are
+/// interchangeable (see the module doc).
 pub trait ThrottleDriver: Send {
     fn kind(&self) -> DriverKind;
 
     /// False for drivers that only observe (manual mode).
     fn can_command(&self) -> bool;
 
+    /// Arms the ESC. Fails for drivers that cannot command it at all.
     fn arm(&mut self) -> Result<()>;
 
+    /// Disarms the ESC; safe to call when already disarmed.
     fn disarm(&mut self) -> Result<()>;
 
     /// Throttle as a fraction 0..1 for `index` (0 = ESC1, 1 = ESC2). Only
@@ -47,6 +52,7 @@ pub struct NanoPwmDriver {
 }
 
 impl NanoPwmDriver {
+    /// Wraps an already-connected session; does not itself touch the board.
     pub fn new(session: SessionHandle) -> Self {
         Self { session }
     }

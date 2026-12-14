@@ -55,6 +55,9 @@ main { flex: 1; overflow: auto; padding: 14px 16px 24px; }
    no matter what is open. */
 .safety-bar { position: relative; z-index: 60; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .bar-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.brand { display: inline-flex; align-items: center; gap: 7px; padding-right: 6px; margin-right: 2px; border-right: 1px solid var(--line); }
+.brand-logo { width: 22px; height: 22px; flex: none; }
+.brand-title { font-weight: 700; letter-spacing: .02em; }
 .chip { display: inline-block; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); font-size: 12.5px; max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip.button { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
 .bar-sep { width: 1px; height: 20px; background: var(--line); flex: none; }
@@ -142,6 +145,7 @@ main { flex: 1; overflow: auto; padding: 14px 16px 24px; }
 .slider { display: grid; gap: 4px; }
 .profile-row { align-items: end; }
 .profile-row .field { flex: 1; }
+.profile-spark { width: 64px; height: 24px; flex: none; color: var(--accent); }
 
 .field { display: grid; gap: 3px; font-size: 12.5px; color: var(--muted); }
 .field-label { display: inline-flex; align-items: center; gap: 5px; }

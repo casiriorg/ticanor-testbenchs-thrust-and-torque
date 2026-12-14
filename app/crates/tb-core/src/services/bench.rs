@@ -56,6 +56,7 @@ pub enum ConnectionState {
     Lost { reason: String },
 }
 
+/// How urgently an `Alarm` needs the operator's attention.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AlarmLevel {
@@ -129,10 +130,13 @@ pub struct BenchSnapshot {
     pub alarms: Vec<Alarm>,
 }
 
+/// Pushed to the `EventSink` on every change of note.
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", content = "payload", rename_all = "snake_case")]
 pub enum BenchEvent {
+    /// Full state, on change and at 5 Hz.
     Snapshot(Box<BenchSnapshot>),
+    /// A batch of converted samples, for the live charts.
     Samples(Vec<Sample>),
     Alarm(Alarm),
 }
@@ -143,6 +147,9 @@ pub trait EventSink: Send + Sync {
     fn emit(&self, event: BenchEvent);
 }
 
+/// Live average of one channel's raw counts over a short capture window,
+/// used while setting up a calibration point before any reference value is
+/// known.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct RawCapture {
     pub mean: f64,
@@ -402,6 +409,10 @@ pub struct BenchConfig {
 }
 
 impl Bench {
+    /// Loads settings, then spawns the tick thread and returns immediately;
+    /// the thread finds and connects to the board on its own if
+    /// `auto_connect` is set. The one entry point the UI/Tauri layer uses
+    /// (see the module doc).
     pub fn start(config: BenchConfig, sink: Arc<dyn EventSink>) -> Arc<Self> {
         let settings_store = SettingsStore::new(&config.config_dir);
         let (settings, problem) = settings_store.load();
@@ -798,6 +809,8 @@ impl Bench {
 
     // ------------------------------------------------------------- queries
 
+    /// Current state, for a UI that wants it outside the periodic
+    /// `BenchEvent::Snapshot` push.
     pub fn snapshot(&self) -> BenchSnapshot {
         self.lock().snapshot()
     }
@@ -806,10 +819,14 @@ impl Bench {
         self.lock().settings.clone()
     }
 
+    /// Effective recordings folder: the configured one, or the platform
+    /// default when none is set.
     pub fn data_dir(&self) -> PathBuf {
         self.lock().data_dir()
     }
 
+    /// Serial ports that look like an acquisition board, for the manual
+    /// connection picker.
     pub fn ports(&self) -> Vec<PortCandidate> {
         list_ports()
     }
@@ -820,6 +837,8 @@ impl Bench {
 
     // ---------------------------------------------------------- connection
 
+    /// Switches automatic discovery to the in-process simulator instead of
+    /// a real port. Refused while already connected.
     pub fn connect_simulator(&self) -> Result<()> {
         let mut inner = self.lock();
         if inner.connection.is_some() {
@@ -831,6 +850,8 @@ impl Bench {
         Ok(())
     }
 
+    /// Pins automatic discovery to one named port instead of scanning.
+    /// Refused while already connected.
     pub fn connect_port(&self, port: String) -> Result<()> {
         let mut inner = self.lock();
         if inner.connection.is_some() {
@@ -868,6 +889,8 @@ impl Bench {
         Ok(())
     }
 
+    /// Chooses how the ESC is commanded for this session. Refused while
+    /// armed; resets both setpoints to zero.
     pub fn select_driver(&self, kind: DriverKind) -> Result<()> {
         let mut inner = self.lock();
         if inner.is_armed() {
@@ -908,6 +931,8 @@ impl Bench {
         Ok(())
     }
 
+    /// Disarms the ESC output; does not clear a latched emergency stop (use
+    /// `clear_estop` for that).
     pub fn disarm(&self) -> Result<()> {
         let mut inner = self.lock();
         inner.setpoint = 0.0;
@@ -987,6 +1012,8 @@ impl Bench {
         self.sink.emit(BenchEvent::Alarm(alarm));
     }
 
+    /// Clears a latched emergency stop, on the driver and on the board,
+    /// then settles into disarmed. Does not rearm.
     pub fn clear_estop(&self) -> Result<()> {
         let mut inner = self.lock();
         let driver_owns_state = inner.driver.as_ref().is_some_and(|d| d.state().is_some() && d.can_command());
@@ -1015,6 +1042,9 @@ impl Bench {
         inner.connection.as_ref().is_some_and(|c| c.device.capabilities & capability::PWM2 != 0)
     }
 
+    /// Starts a throttle test profile; the tick thread evaluates it on every
+    /// pass. Requires the output already armed; validates the profile
+    /// against the current safety limits before starting.
     pub fn run_profile(&self, profile: Profile) -> Result<()> {
         let mut inner = self.lock();
         if !inner.is_armed() {
@@ -1052,10 +1082,14 @@ impl Bench {
         }
     }
 
+    /// Ready-made profiles for the template picker, scaled to the current
+    /// throttle ceiling.
     pub fn builtin_profiles(&self) -> Vec<Profile> {
         Profile::templates(self.lock().supervisor.limits().max_throttle)
     }
 
+    /// Checks a profile against the current safety limits without running
+    /// it, for the editor's live feedback.
     pub fn validate_profile(&self, profile: &Profile) -> Result<()> {
         let inner = self.lock();
         let limits = inner.supervisor.limits();
@@ -1081,6 +1115,9 @@ impl Bench {
         }
     }
 
+    /// User-saved profiles from `<data_dir>/profiles/`, by name. A profile
+    /// file that fails to parse is skipped and logged, not an error for the
+    /// whole listing.
     pub fn list_profiles(&self) -> Result<Vec<Profile>> {
         let dir = self.profiles_dir();
         if !dir.exists() {
@@ -1102,6 +1139,8 @@ impl Bench {
         Ok(profiles)
     }
 
+    /// Saves (or overwrites) a profile under its sanitized name in
+    /// `<data_dir>/profiles/`.
     pub fn save_profile(&self, profile: &Profile) -> Result<()> {
         let dir = self.profiles_dir();
         std::fs::create_dir_all(&dir).map_err(Error::Io)?;
@@ -1110,6 +1149,7 @@ impl Bench {
         std::fs::write(path, text).map_err(Error::Io)
     }
 
+    /// Removes a saved profile by name; a no-op if it does not exist.
     pub fn delete_profile(&self, name: &str) -> Result<()> {
         let path = self.profiles_dir().join(format!("{}.json", Self::profile_file_stem(name)));
         if path.exists() {
@@ -1135,16 +1175,22 @@ impl Bench {
         Ok(())
     }
 
+    /// Writes one channel parameter on the device and re-reads every
+    /// channel descriptor, so the PC's conversion to engineering units
+    /// reflects the change immediately.
     pub fn set_channel_param(&self, channel: u8, field: u8, value: [u8; 4]) -> Result<()> {
         let session = self.session()?;
         session.set_param(channel, field, value)?;
         self.refresh_channels(&session)
     }
 
+    /// Reads one global device parameter (see `docs/protocol.md`'s
+    /// `global_field` layout), decoded as a little-endian `u32`.
     pub fn get_global_param(&self, field: u8) -> Result<u32> {
         Ok(u32::from_le_bytes(self.session()?.get_param(ids::SCOPE_GLOBAL, field)?))
     }
 
+    /// Writes one global device parameter, encoded as a little-endian `u32`.
     pub fn set_global_param(&self, field: u8, value: u32) -> Result<()> {
         self.session()?.set_param(ids::SCOPE_GLOBAL, field, value.to_le_bytes())
     }
@@ -1157,6 +1203,8 @@ impl Bench {
         self.session()?.save_config()
     }
 
+    /// Resets the board's configuration to its compiled defaults (discarding
+    /// any calibration) and re-reads the channels. Refused while armed.
     pub fn load_device_defaults(&self) -> Result<()> {
         if self.lock().is_armed() {
             return Err(Error::Safety("disarm before restoring defaults".into()));
@@ -1360,6 +1408,8 @@ impl Bench {
 
     // ------------------------------------------------------------ settings
 
+    /// Validates and persists new settings; refuses a safety-limit change
+    /// while armed, and a data folder change while recording.
     pub fn update_settings(&self, settings: AppSettings) -> Result<()> {
         settings.validate()?;
         let mut inner = self.lock();
@@ -1378,6 +1428,8 @@ impl Bench {
 
     // ----------------------------------------------------------- recording
 
+    /// Starts recording to a new folder under the current data directory.
+    /// Requires a connected device; refused if one is already running.
     pub fn start_recording(&self, setup: TestSetup) -> Result<RecordingStatus> {
         let mut inner = self.lock();
         if inner.recorder.is_some() {
@@ -1407,6 +1459,7 @@ impl Bench {
         Ok(status)
     }
 
+    /// Finishes the current recording and returns its final metadata.
     pub fn stop_recording(&self) -> Result<SessionMeta> {
         let (recorder, frames_lost) = {
             let mut inner = self.lock();

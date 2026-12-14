@@ -45,6 +45,7 @@ inline void setChannelName(ChannelInfo& info, const char* name) {
 
 class Sensor {
  public:
+  // One-time hardware setup; called once from DeviceApp's own begin().
   virtual void begin() = 0;
 
   // Re-reads the configuration after the host changed a parameter.
@@ -53,8 +54,10 @@ class Sensor {
   // Must return immediately. Returns true when `out` holds a new sample.
   virtual bool poll(Sample& out) = 0;
 
+  // Fills `info` with this channel's current descriptor, for Msg::Channel.
   virtual void describe(ChannelInfo& info) const = 0;
 
+  // Stable channel id this sensor reports under (see the `channel` namespace).
   virtual uint8_t channelId() const = 0;
 };
 

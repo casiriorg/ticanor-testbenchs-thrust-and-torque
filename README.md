@@ -1,9 +1,34 @@
 # Ticanor Testbench
 
+[![CI](https://github.com/casiriorg/ticanor-testbenchs-thrust-and-torque/actions/workflows/ci.yml/badge.svg)](https://github.com/casiriorg/ticanor-testbenchs-thrust-and-torque/actions/workflows/ci.yml)
+[![Status: hardware validation pending](https://img.shields.io/badge/status-hardware%20validation%20pending-orange)](#1-status)
+[![Version 1.3.3](https://img.shields.io/badge/version-1.3.3-blue)](docs/changelog)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+[![Rust](https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white)](app/crates/tb-core)
+[![Tauri](https://img.shields.io/badge/Tauri-24C8DB?logo=tauri&logoColor=white)](app/src-tauri)
+[![React](https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB)](app/src)
+[![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](app/src)
+[![Arduino](https://img.shields.io/badge/Arduino-00979D?logo=arduino&logoColor=white)](firmware/ThrustBench)
+
 Test bench for drone motors and propellers: an Arduino Nano firmware that reads two load cells (thrust and torque),
 an accelerometer, an infrared RPM sensor and a PM03D power module (voltage and current), and drives one or two ESCs;
 and a desktop application that shows, records, replays, compares and exports the data, and runs eased throttle test
-profiles. Version 1.3.2: application, firmware and manual share this number.
+profiles. Version 1.3.3: application and firmware share this number. The manual is still at 1.3.2, pending a
+rebuild (see `docs/manual/ERRATA.md`).
+
+## Index
+
+1. [Status](#1-status)
+2. [Hardware validation checklist](#2-hardware-validation-checklist)
+3. [Future work](#3-future-work)
+4. [Replicating the bench](#4-replicating-the-bench)
+5. [How it works](#5-how-it-works)
+6. [The application](#6-the-application)
+7. [Quick start](#7-quick-start)
+8. [Troubleshooting](#8-troubleshooting)
+9. [Where things are](#9-where-things-are)
+10. [License](#10-license)
 
 ```
 firmware/   Arduino Nano firmware (.ino + modules) and a PC build of it for tests
@@ -23,7 +48,7 @@ cells: one sees the thrust, the other the reaction torque through an M4 rod 30.5
 are measured on separate paths. A Spanish technical manual (concepts, assembly, safety, calibration, operation and
 post-processing) is in [`docs/manual/`](docs/manual/); the parts list is in [`docs/bom.md`](docs/bom.md).
 
-## Status
+## 1. Status
 
 Built and tested without the physical bench: the firmware compiles for the Nano and passes integration tests when
 built for the PC; the core has automated tests, including runs against the real firmware code; the UI runs in a
@@ -32,7 +57,7 @@ browser against a mock backend. The application has connected to the real board 
 **Not validated on the bench yet.** Work through the checklist below, without a propeller until it says otherwise,
 before trusting any number. See `docs/safety.md`.
 
-## Hardware validation checklist
+## 2. Hardware validation checklist
 
 Full procedure and results table: [`docs/pending/hardware-validation.md`](docs/pending/hardware-validation.md).
 
@@ -50,7 +75,37 @@ Full procedure and results table: [`docs/pending/hardware-validation.md`](docs/p
 - [ ] Pivot friction, resonance and cable test done
 - [ ] Cage installed; propeller staircase to 30 % checked against the manufacturer's data and a tachometer
 
-## Replicating the bench
+## 3. Future work
+
+Specs for agreed but not yet built work live in [`docs/pending/`](docs/pending/), one file per item, listed in
+[`docs/pending/README.md`](docs/pending/README.md). Each item below links straight to its spec. The hardware
+validation checklist above is the most urgent of these and is tracked there instead of repeated here.
+
+**Mechanical**
+
+- [Propeller cage](docs/pending/cage.md): a PVC frame and steel mesh guard, to build before any propeller test
+  above low throttle.
+- [Metal head parts](docs/pending/metal-parts.md): replace the printed ASA head parts with aluminium, one at a
+  time, in order D, C, B, A.
+- [Head mechanics follow-ups](docs/pending/head-mechanics.md): shaft axial retention, measuring torque in both
+  rotation directions, cable clips, quantifying pivot friction and hysteresis, and clearance measurements.
+
+**Control and analysis**
+
+- [Closed-loop control](docs/pending/closed-loop-control.md): hold a thrust, and later an RPM, target instead of
+  a throttle value.
+- [Analysis and library extras](docs/pending/analysis-extras.md): order analysis and a waterfall plot, step
+  response and hysteresis metrics, recordings library management (rename, move to trash, export a selection), a
+  saved parts catalogue for motors, propellers and ESCs, a manual serial port picker, and a higher-rate recording
+  format for fast accelerometer data.
+
+**Release**
+
+- [Release and installers](docs/pending/release-and-installers.md): tested install and uninstall, code signing
+  (unsigned installers trigger Windows SmartScreen), an automatic updater if wanted, and a CH340 driver note
+  inside the installer itself.
+
+## 4. Replicating the bench
 
 1. Print parts A to D from `hardware/cad/print/` in ASA and fit the threaded inserts in C
    (M2 × 4, 4 × M3 × 6, 2 × M4 × 10). Details and print settings: [`docs/assembly.md`](docs/assembly.md).
@@ -73,7 +128,7 @@ Full procedure and results table: [`docs/pending/hardware-validation.md`](docs/p
 6. Work through the hardware validation checklist above without a propeller, then build the cage
    ([`docs/pending/cage.md`](docs/pending/cage.md)) before testing with one.
 
-## How it works
+## 5. How it works
 
 <p align="center">
   <img src="docs/images/dg_arquitectura.png" width="460" alt="System architecture">
@@ -92,7 +147,7 @@ the rod (F = Q / r).
   <img src="docs/images/cad_loadpath_end.png" width="390" alt="Torque path">
 </p>
 
-## The application
+## 6. The application
 
 Throttle modes: **board PWM** (the application drives ESC1 on D9 and optionally ESC2 on D10, with the measurements on
 the same clock) and **manual** (the ESC is driven by other equipment; the application only measures). In PWM mode,
@@ -108,28 +163,11 @@ tests run from eased **test profiles** (levels, transitions, pauses and ramps) b
 Figures are generated from the sources in [`docs/images/src/`](docs/images/src/); labels are in Spanish, as in the
 manual.
 
-## Quick start
+## 7. Quick start
 
-Firmware: open `firmware/ThrustBench/ThrustBench.ino` in the Arduino IDE, board "Arduino Nano",
-processor "ATmega328P" (or "Old Bootloader"), Upload. No libraries needed. Wiring is in `docs/hardware.md`.
-
-Application (needs Rust, Node 20+ and the Tauri prerequisites for your system):
-
-**Windows:** the `x86_64-pc-windows-msvc` Rust toolchain needs the MSVC linker, which only comes with
-Visual Studio. Install the "Desktop development with C++" workload, either through the Visual Studio
-Installer or with:
-
-```
-winget install --id Microsoft.VisualStudio.2022.BuildTools --override "--wait --quiet --add Microsoft.VisualStudio.Workload.VCTools --add Microsoft.VisualStudio.Component.Windows11SDK.22621"
-```
-
-If `cargo`/`tauri dev` fails with `link.exe failed: exit code 1` and the linker invocation shows
-`link: extra operand ...` or `Try 'link --help'`, that `link.exe` is Git for Windows' coreutils tool
-(`Program Files\Git\usr\bin\link.exe`, a hard-link utility, not a linker) shadowing the real one because
-Git's `usr\bin` comes before the Visual Studio tools on `PATH`. Run `npm run app:dev` from a plain
-PowerShell/cmd prompt (not Git Bash) once the Build Tools above are installed, or open a "Developer
-Command Prompt for VS 2022" / "x64 Native Tools Command Prompt for VS 2022", where `vcvars` puts the
-correct `link.exe` first.
+Full instructions, including the Node.js and Tauri prerequisites for each platform, the Windows linker
+gotcha, the test commands, and how CI and releases work, are in [`docs/install.md`](docs/install.md). The
+short version, once those prerequisites are installed:
 
 ```
 cd app
@@ -141,17 +179,9 @@ npm run dev            # UI only, in a browser, with a mock backend
 
 No hardware? `npm run dev` runs the UI alone in a browser, with demo recordings to explore.
 
-Tests:
-
-```
-cd app && cargo test -p tb-core
-firmware/host_sim/build.sh /tmp/tb_host_sim
-TB_HOST_SIM=/tmp/tb_host_sim cargo test -p tb-core --test firmware_sim
-```
-
 Analysis notebooks: see `analysis/README.md`.
 
-## Troubleshooting
+## 8. Troubleshooting
 
 **The whole computer restarts (not just the application) after the board has been connected and streaming for a
 while.** This is not the application leaking memory: it is a known bug in the Windows CH340/CH340C USB-serial
@@ -172,10 +202,11 @@ To confirm it on your machine, open Event Viewer → Windows Logs → System and
 2. Also worth doing regardless of version: Device Manager → the CH340 device → Properties → Power Management →
    uncheck "Allow the computer to turn off this device to save power" (do the same for the USB Root Hub it is on).
 
-## Where things are
+## 9. Where things are
 
 | I want to... | Look at |
 |---|---|
+| install, build or test the project, or see how CI and releases work | `docs/install.md` |
 | change a default (load cell, limits, units) | `firmware/ThrustBench/src/config/Defaults.h`, `app/crates/tb-core/src/config/defaults.json` |
 | add a sensor | `firmware/ThrustBench/src/sensors/Sensor.h`, `docs/protocol.md`, `docs/pending/` |
 | understand a safety rule | `docs/safety.md` |
@@ -183,7 +214,7 @@ To confirm it on your machine, open Event Viewer → Windows Logs → System and
 | route the cables | `docs/cable-management.md` |
 | calibrate | `docs/calibration.md` |
 | add a language | `app/src/i18n/` |
-| see what is planned | `docs/pending/README.md` |
+| see what is planned | `docs/pending/README.md`, or [Future work](#3-future-work) above |
 | build the bench | `docs/assembly.md`, `hardware/cad/` |
 | read the full manual (Spanish) | `docs/manual/` |
 | regenerate a figure | `docs/images/src/README.md` |
@@ -192,7 +223,7 @@ To confirm it on your machine, open Event Viewer → Windows Logs → System and
 Recordings are saved to `Documents/ThrustBench/<date>_<time>_<motor>_<propeller>/` as `data.csv`,
 `session.json` and `setup.json`. The folder can be changed in Settings.
 
-## License
+## 10. License
 
 MIT, see `LICENSE`. Dependencies are checked in `THIRD-PARTY-LICENSES.md`; the one case worth knowing
 about is that `serialport` and a few of Tauri's own dependencies are MPL-2.0 (file-level copyleft, fine

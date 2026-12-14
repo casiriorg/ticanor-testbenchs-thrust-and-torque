@@ -1,3 +1,5 @@
+//! Reading and writing `AppSettings`, and the static reference data the UI loads once at startup.
+
 use serde::Serialize;
 use serde_json::Value;
 use tauri::State;

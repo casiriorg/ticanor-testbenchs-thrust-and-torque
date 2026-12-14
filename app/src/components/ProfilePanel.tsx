@@ -6,11 +6,25 @@ import type { Profile } from "../services/types";
 import { useBench } from "../stores/benchStore";
 import { SelectField } from "./Fields";
 import { blankProfile, ProfileEditor } from "./ProfileEditor";
+import { ProfileSparkline } from "./ProfileSparkline";
 
 function formatDuration(s: number): string {
   const m = Math.floor(s / 60), r = Math.round(s % 60);
   return m > 0 ? `${m}m ${r}s` : `${r}s`;
 }
+
+// The six built-in templates are sent with their fixed English name/description
+// (tb-core has no i18n of its own); this maps that name to the matching
+// `profile.templates.*` key so they show translated. A saved (user-named)
+// profile has no entry here and falls back to its own literal name/description.
+const TEMPLATE_KEY: Record<string, string> = {
+  "Staircase with return to zero": "staircaseReturn",
+  "Continuous staircase": "continuousStaircase",
+  "Warm-up": "warmUp",
+  "Slow ramp up and down": "slowRamp",
+  "Eased step response": "stepResponse",
+  "Endurance hold": "enduranceHold",
+};
 
 /** The "Test profile" card: pick a template or saved profile, edit, run, abort. */
 export function ProfilePanel() {
@@ -38,6 +52,8 @@ export function ProfilePanel() {
   const all = [...templates, ...saved];
   const selected = all.find((p) => p.name === name);
   const isSaved = saved.some((p) => p.name === name);
+  const displayName = (p: Profile) => (TEMPLATE_KEY[p.name] ? t(`profile.templates.${TEMPLATE_KEY[p.name]}.name`) : p.name);
+  const displayDescription = (p: Profile) => (TEMPLATE_KEY[p.name] ? t(`profile.templates.${TEMPLATE_KEY[p.name]}.description`) : p.description);
 
   useEffect(() => {
     if (!selected) { setValidation(null); return; }
@@ -55,7 +71,15 @@ export function ProfilePanel() {
   return (
     <>
       <div className="row profile-row">
-        <SelectField id="profile" label={t("profile.title")} value={name} options={all.map((p) => ({ value: p.name, label: p.name }))} onChange={(v) => setName(v ?? "")} />
+        <SelectField
+          id="profile"
+          label={t("profile.title")}
+          info={selected ? displayDescription(selected) : undefined}
+          value={name}
+          options={all.map((p) => ({ value: p.name, label: displayName(p) }))}
+          onChange={(v) => setName(v ?? "")}
+        />
+        {selected && <ProfileSparkline segments={selected.segments} />}
         <button onClick={() => setEditing(selected ?? blankProfile(t("profile.newName")))}>{t("profile.edit")}</button>
         {isSaved && <button className="link" onClick={() => void deleteSelected()}>{t("profile.deleteSaved")}</button>}
         <span className="grow" />
@@ -71,9 +95,9 @@ export function ProfilePanel() {
           {" · "}{t(`profile.kind.${snapshot.profile.segment_kind || "level"}`)} #{snapshot.profile.segment_index + 1}
           {snapshot.profile.measuring && <> · <strong>{t("profile.measuring")}</strong></>}
         </p>
-      ) : selected ? (
-        <p className={`small ${validation ? "warn" : "muted"}`}>{validation ?? (selected.description || t("profile.valid"))}</p>
-      ) : null}
+      ) : (
+        validation && <p className="small warn">{validation}</p>
+      )}
       {editing && (
         <ProfileEditor
           initial={editing}

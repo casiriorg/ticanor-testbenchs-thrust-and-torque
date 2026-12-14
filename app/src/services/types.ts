@@ -4,6 +4,7 @@
 export type DriverKind = "nano_pwm" | "manual";
 export type ActuatorState = "disarmed" | "armed" | "e_stop" | "failsafe";
 
+/** Phase of the board discovery/connect flow; `lost` means a previously connected board dropped off. */
 export type ConnectionState =
   | { state: "idle" }
   | { state: "searching" }
@@ -35,8 +36,10 @@ export interface DeviceInfo {
   defaults_loaded: boolean;
 }
 
+/** Why the firmware latched an emergency stop; `pm_lost` means the PM03D power module stopped answering. */
 export type EstopCause = "command" | "over_current" | "under_voltage" | "stop_loop" | "pm_lost";
 
+/** Live state of the board's safety and link layer, polled from the firmware each tick. */
 export interface DeviceStatus {
   actuator: ActuatorState;
   streaming: boolean;
@@ -65,6 +68,7 @@ export interface LinkStats {
   decode_errors: number;
 }
 
+/** One selectable throttle driver, with whether it can actually be used right now and why not if not. */
 export interface DriverOption {
   kind: DriverKind;
   available: boolean;
@@ -90,6 +94,7 @@ export interface RecordingStatus {
   dropped_rows: number;
 }
 
+/** Progress of a running throttle test profile; `measuring` is false during a level's discard window. */
 export interface ProfileStatus {
   name: string;
   elapsed_s: number;
@@ -119,6 +124,7 @@ export interface BenchSnapshot {
   alarms: Alarm[];
 }
 
+/** One reading on one channel: `raw` is the untouched device count, `value` is it converted to engineering units. */
 export interface Sample {
   channel: number;
   t: number;
@@ -126,6 +132,7 @@ export interface Sample {
   value: number;
 }
 
+/** Everything the core pushes to the window; `samples` arrives at high rate and bypasses React state, see `liveBuffer`. */
 export type BenchEvent =
   | { type: "snapshot"; payload: BenchSnapshot }
   | { type: "samples"; payload: Sample[] }
@@ -302,6 +309,7 @@ export interface LoadCellProfile {
   sensitivity_mv_v: number;
 }
 
+/** Static catalogue and factory defaults fetched once at startup, not part of the live bench state. */
 export interface Reference {
   sensor_catalog: { code: number; key: string; label: string; unit: string }[];
   load_cell_profiles: LoadCellProfile[];
@@ -312,6 +320,7 @@ export interface Reference {
   protocol_version: number;
 }
 
+/** A serial port the board could be on, offered to the operator when automatic discovery is ambiguous. */
 export interface PortCandidate {
   port: string;
   vid: number | null;

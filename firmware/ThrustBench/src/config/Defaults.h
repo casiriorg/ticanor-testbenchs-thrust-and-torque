@@ -54,8 +54,9 @@ constexpr bool kLoadCellInvert = false;
 // exactly like the load cells.
 constexpr uint32_t kPmShuntMicroOhm = 500;
 // Nominal scale assuming an INA226 (bus voltage LSB 1.25 mV, shunt voltage
-// LSB 2.5 uV). An INA228 board identifies itself over I2C but keeps this
-// nominal scale until it is calibrated against reference instruments.
+// LSB 2.5 uV). An INA228 board identifies itself over I2C and gets its own
+// nominal scale instead (`PowerMonitor::applyNominalScale`, its LSBs are
+// different), unless the channel has already been calibrated.
 constexpr float kVoltageCountsPerVolt = 800.0f;             // 1 / 1.25 mV
 constexpr float kCurrentCountsPerAmp =
     static_cast<float>(kPmShuntMicroOhm) * 0.4f;  // (R_shunt / 2.5 uV)

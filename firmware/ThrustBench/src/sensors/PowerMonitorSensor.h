@@ -18,6 +18,8 @@ enum class PmChip : uint8_t { Unknown, Ina226, Ina228 };
 
 class PowerMonitor {
  public:
+  // Starts the identification state machine; the module is not present
+  // until it reaches State::Ready (see poll()).
   void begin();
 
   // Re-reads PmI2cAddr/PmShuntMicroOhm; starts a rescan if the module is not
@@ -39,9 +41,15 @@ class PowerMonitor {
   bool takeVoltageReady() { return takeFlag(voltageReady_); }
   bool takeCurrentReady() { return takeFlag(currentReady_); }
 
+  // Overrides the compiled-in (INA226-shaped) nominal scale once an INA228 is
+  // identified: its bus-voltage and shunt-voltage LSBs are different from the
+  // INA226's. Safe to call every loop pass; a no-op once a channel has a real
+  // calibration (calTime != 0), and while the chip is unknown or an INA226.
+  void applyNominalScale(ChannelConfig& voltageCfg, ChannelConfig& currentCfg) const;
+
  private:
-  enum class State : uint8_t { ProbeAddress, IdentifyIna226Mfr, IdentifyIna226Die, IdentifyIna228Mfr,
-                                IdentifyIna228Die, Ready, NotFound };
+  enum class State : uint8_t { ProbeAddress, IdentifyIna228Mfr, IdentifyIna228Die, ReadIna228Config,
+                                IdentifyIna226Mfr, IdentifyIna226Die, Ready, NotFound };
 
   static bool takeFlag(bool& flag) {
     const bool v = flag;
@@ -57,13 +65,15 @@ class PowerMonitor {
   uint8_t scanAddr_ = 0x40;
   uint8_t foundAddr_ = 0;
   PmChip chip_ = PmChip::Unknown;
-  uint32_t lastActionMs_ = 0;
   uint32_t lastReadMs_ = 0;
   bool readVoltageNext_ = true;
   int32_t voltageRaw_ = 0;
   int32_t currentRaw_ = 0;
   bool voltageReady_ = false;
   bool currentReady_ = false;
+  // Only meaningful once chip_ == Ina228: the ADCRANGE bit read from its
+  // CONFIG register (false = +-163.84 mV full scale, true = +-40.96 mV).
+  bool ina228AdcRange1_ = false;
 };
 
 class PowerMonitorChannel : public Sensor {

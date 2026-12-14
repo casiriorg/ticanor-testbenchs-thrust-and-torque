@@ -18,6 +18,9 @@ pub fn crc16(data: &[u8]) -> u16 {
     crc
 }
 
+/// Consistent Overhead Byte Stuffing: removes every `0x00` byte from
+/// `input` so the encoded result can use `0x00` as an unambiguous frame
+/// delimiter. The caller still appends the trailing `0x00` itself.
 pub fn cobs_encode(input: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(input.len() + 2);
     let mut code_index = 0;
@@ -44,6 +47,8 @@ pub fn cobs_encode(input: &[u8]) -> Vec<u8> {
     out
 }
 
+/// Reverses `cobs_encode`. `None` for input that is not validly COBS
+/// encoded (a bad length byte running past the end of the buffer).
 pub fn cobs_decode(input: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(input.len());
     let mut read = 0;
@@ -104,6 +109,10 @@ impl FrameDecoder {
         self.errors
     }
 
+    /// Feeds newly read bytes in; every complete, valid frame found is
+    /// appended to `out`. Bytes belonging to a corrupt or oversized frame
+    /// are dropped and counted in `errors()`, the decoder then resyncing on
+    /// the next `0x00` delimiter.
     pub fn push(&mut self, bytes: &[u8], out: &mut Vec<Frame>) {
         for &byte in bytes {
             if byte != 0 {

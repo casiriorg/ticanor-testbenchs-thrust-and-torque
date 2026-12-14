@@ -1,3 +1,5 @@
+//! Per-channel and global board parameters: taring, calibration, cross-talk and ESC calibration.
+
 use std::collections::BTreeMap;
 
 use tauri::State;

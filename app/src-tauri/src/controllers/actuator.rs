@@ -1,3 +1,5 @@
+//! Arming, throttle setpoints, driver selection and test profiles.
+
 use tauri::State;
 use tb_core::profile::Profile;
 

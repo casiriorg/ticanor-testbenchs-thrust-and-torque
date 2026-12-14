@@ -5,6 +5,7 @@
 // (`npm run dev`) a small in-memory mock stands in, which is enough to work
 // on screens and flows without building the native shell.
 
+import i18n from "../i18n";
 import { mockBackend } from "./mockBackend";
 import { tauriBackend } from "./tauriBackend";
 import type {
@@ -87,9 +88,25 @@ export const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" 
 
 export const api: Backend = isDesktop ? tauriBackend : mockBackend;
 
-/** Text of an error thrown by the backend, whatever its shape. */
+/**
+ * Text of an error thrown by the backend, whatever its shape.
+ *
+ * A `{ code, message }` error (see `app/crates/tb-core/src/error.rs`) gets its `code` translated
+ * into the active language, with the English `message` kept alongside for the technical detail
+ * (an OS error string, a device-reported reason) that a fixed translation cannot capture. An
+ * error without a known `code`, or of any other shape, falls back to its raw message.
+ */
 export function errorMessage(error: unknown): string {
+  if (error && typeof error === "object" && "code" in error && "message" in error) {
+    const code = String((error as { code: unknown }).code);
+    const message = String((error as { message: unknown }).message);
+    const key = `error.${code}`;
+    if (i18n.exists(key)) {
+      const label = i18n.t(key);
+      return code === "not_connected" ? label : `${label}: ${message}`;
+    }
+    return message;
+  }
   if (typeof error === "string") return error;
-  if (error && typeof error === "object" && "message" in error) return String((error as { message: unknown }).message);
   return String(error);
 }

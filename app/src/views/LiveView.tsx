@@ -24,6 +24,8 @@ import { channelDisplay, channelInfoTip, channelLimitsSI, formatDuration, pretty
 const COLORS: Record<number, string> = { [SENSOR.thrust]: "#3cb8c6", [SENSOR.torque]: "#f58518", [SENSOR.throttle]: "#b279a2" };
 /** Sensor type codes for the MPU6050 acceleration axes (`sensor_catalog` in defaults.json). */
 const ACCEL_SENSOR_TYPES = new Set([16, 17, 18, 19, 20, 21]);
+/** Sensor type code for the PM03D current channel (`sensor_catalog` in defaults.json). */
+const CURRENT_SENSOR_TYPE = 33;
 
 function channelLabel(channel: ChannelDescriptor, settings: AppSettings): string {
   const name = settings.channel_names[String(channel.id)] ?? channel.name;
@@ -42,6 +44,9 @@ function Readout({ channel }: { channel: ChannelDescriptor }) {
   const display = channelDisplay(channel.sensor_type, settings.units);
   const value = liveBuffer.recent(channel.id);
   const isLoadCell = channel.sensor_type <= 3;
+  // Current can also be tared, to zero out a baseline draw from other
+  // equipment sharing the supply before a run that should not count it.
+  const canTare = isLoadCell || channel.sensor_type === CURRENT_SENSOR_TYPE;
   const limits = channelLimitsSI(channel, settings);
   const infoTip = channelInfoTip(channel.name);
 
@@ -70,14 +75,16 @@ function Readout({ channel }: { channel: ChannelDescriptor }) {
           {limits.cellMax !== null && <span>{t("live.cellMax")}: <strong>{display.convert(limits.cellMax).toFixed(display.digits)} {display.unit}</strong></span>}
         </p>
       )}
-      {isLoadCell && (
+      {canTare && (
         <div className="readout-actions">
           <button type="button" className="icon-btn" disabled={armed || taring} title={taring ? t("live.taring") : t("live.tare")} aria-label={taring ? t("live.taring") : t("live.tare")} onClick={() => void tare()}>
             <TareIcon />
           </button>
-          <button type="button" className="icon-btn" disabled={armed} title={t("check.open")} aria-label={t("check.open")} onClick={() => setChecking(true)}>
-            <VerifyPointIcon />
-          </button>
+          {isLoadCell && (
+            <button type="button" className="icon-btn" disabled={armed} title={t("check.open")} aria-label={t("check.open")} onClick={() => setChecking(true)}>
+              <VerifyPointIcon />
+            </button>
+          )}
         </div>
       )}
       {checking && <CheckPointDialog channel={channel} onClose={() => setChecking(false)} />}
@@ -203,9 +210,6 @@ function ThrottlePanel() {
       </label>
       <div className="row tight">
         <button disabled={!armed} onClick={() => { void api.abortProfile(); send(0); }}>{t("throttle.zero")}</button>
-        {[-0.05, -0.01, 0.01, 0.05].map((step) => (
-          <button key={step} disabled={!canDrive} onClick={() => send(slider + step)}>{step > 0 ? "+" : "−"}{Math.abs(step * 100)} %</button>
-        ))}
       </div>
       {!armed && <p className="muted small">{t("throttle.armFirst")}</p>}
 
@@ -322,6 +326,12 @@ function LiveSpectrum({ channel }: { channel: ChannelDescriptor }) {
   );
 }
 
+/**
+ * The "Monitor" screen: a live readout, chart and, for load cells and acceleration axes, a
+ * spectrum for every enabled channel that is actually streaming, plus the throttle and
+ * recording controls. A channel drops out of the list again as soon as it stops streaming
+ * (e.g. throttle feedback only flows once armed), so nothing shows an empty chart.
+ */
 export function LiveView() {
   const { t } = useTranslation();
   const snapshot = useBench((s) => s.snapshot)!;

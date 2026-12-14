@@ -90,6 +90,7 @@ fn load_cell(id: u8, sensor_type: u8, unit: u8, scale: f32, name: &str) -> Chann
 }
 
 impl SimDevice {
+    /// Starts disarmed, streaming off, as if just powered on.
     pub fn new(options: SimOptions) -> Self {
         let thrust_scale = 21_898.2_f32; // nominal 10 kg bar cell, counts per N
         let channels = vec![

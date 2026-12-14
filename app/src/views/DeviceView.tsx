@@ -346,6 +346,12 @@ function Calibration({ channels }: { channels: ChannelDescriptor[] }) {
   );
 }
 
+/**
+ * The "Device" screen: per-channel sensor table (gain, invert, offset, scale, calibration
+ * state, assigned load cell type), the board's global parameters, cross-talk and ESC
+ * calibration. Shows a placeholder instead of all of this while no board is connected, since
+ * none of it can be read or written without one.
+ */
 export function DeviceView() {
   const { t } = useTranslation();
   const snapshot = useBench((s) => s.snapshot)!;

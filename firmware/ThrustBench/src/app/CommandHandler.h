@@ -32,6 +32,8 @@ class CommandHandler {
  public:
   explicit CommandHandler(const DeviceContext& context) : ctx_(context) {}
 
+  // Decodes one command frame and writes its Ack/Nack/reply through
+  // ctx_.writer. Must return promptly: called from the main loop.
   void handle(uint8_t type, uint8_t seq, const uint8_t* payload, uint8_t len, uint32_t nowMs);
 
  private:

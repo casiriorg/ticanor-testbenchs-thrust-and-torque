@@ -2,8 +2,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::protocol::ids;
-
 /// Everything needed to interpret one data channel. The device is the source
 /// of truth: this is read from it at connection time and after every change.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -31,25 +29,23 @@ impl ChannelDescriptor {
     /// Converts raw counts to the channel's engineering unit.
     pub fn to_engineering(&self, raw: i32) -> f64 {
         let value = (raw as f64 - self.offset as f64) / self.scale as f64;
-        let value = if self.invert { -value } else { value };
-        // The PM03D's current channel cannot see current flow backwards on this bench
-        // (no regenerative load); a negative reading only means sensor noise or an
-        // uncalibrated, floating input, never a real negative current, so it reads as
-        // "no load" instead of a confusing negative number.
-        if self.sensor_type == ids::sensor::CURRENT && value < 0.0 {
-            0.0
+        if self.invert {
+            -value
         } else {
             value
         }
     }
 }
 
+/// Identity and capabilities reported by the device on connection.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DeviceInfo {
     pub protocol_version: u8,
     pub firmware: String,
+    /// Unique id burned into the board, used to tell two boards apart.
     pub uid: u32,
     pub channel_count: u8,
+    /// Bitfield of optional features the firmware build supports.
     pub capabilities: u16,
     /// The EEPROM was empty or corrupt at boot, so compiled defaults are in use.
     pub defaults_loaded: bool,
@@ -67,6 +63,9 @@ pub enum ActuatorState {
 }
 
 impl ActuatorState {
+    /// Decodes the wire protocol's actuator state code. `None` for an
+    /// unrecognized code, which callers should treat as a protocol error
+    /// rather than guessing a default.
     pub fn from_code(code: u8) -> Option<Self> {
         match code {
             0 => Some(Self::Disarmed),
@@ -77,6 +76,7 @@ impl ActuatorState {
         }
     }
 
+    /// Encodes this state back to the wire protocol code.
     pub fn code(self) -> u8 {
         match self {
             Self::Disarmed => 0,
@@ -100,6 +100,9 @@ pub enum EstopCause {
 }
 
 impl EstopCause {
+    /// Decodes the wire protocol's e-stop cause code. `None` means either
+    /// code 0 (no e-stop latched) or an unrecognized code; `DeviceStatus`
+    /// distinguishes the two with `ActuatorState::EStop`.
     pub fn from_code(code: u8) -> Option<Self> {
         match code {
             0 => None,
@@ -112,6 +115,7 @@ impl EstopCause {
         }
     }
 
+    /// Encodes this cause back to the wire protocol code, `0` for `None`.
     pub fn code(cause: Option<Self>) -> u8 {
         match cause {
             None => 0,
@@ -128,9 +132,12 @@ impl EstopCause {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DeviceStatus {
     pub actuator: ActuatorState,
+    /// The device is currently sending `Sample` frames.
     pub streaming: bool,
+    /// Config was changed since the last EEPROM write.
     pub config_dirty: bool,
     pub defaults_loaded: bool,
+    /// The device's outgoing frame queue overran and dropped a sample.
     pub tx_overflow: bool,
     /// The PM03D answers on the I2C bus.
     pub pm_present: bool,
@@ -138,15 +145,22 @@ pub struct DeviceStatus {
     pub estop_loop_open: bool,
     /// Applied throttle of ESC1, 0..1.
     pub throttle: f64,
+    /// PWM pulse width actually driven on ESC1, in microseconds.
     pub pulse_us: u16,
     /// Applied throttle of ESC2, 0..1 (0 when not in use).
     pub throttle2: f64,
+    /// PWM pulse width actually driven on ESC2, in microseconds.
     pub pulse_us2: u16,
+    /// Frames the device could not send since boot (host too slow to drain).
     pub tx_dropped: u16,
+    /// Frames rejected for a bad CRC since boot.
     pub crc_errors: u16,
+    /// Longest main loop iteration seen since boot, in microseconds.
     pub loop_max_us: u16,
+    /// Count of host-silence watchdog trips since boot.
     pub watchdog_trips: u8,
     pub estop_cause: Option<EstopCause>,
+    /// Milliseconds since the device booted.
     pub uptime_ms: u32,
     /// Last PM03D readings seen by the firmware's own trip logic.
     pub last_voltage_mv: u16,
@@ -156,10 +170,13 @@ pub struct DeviceStatus {
 /// One calibrated measurement.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Sample {
+    /// Id of the `ChannelDescriptor` this sample belongs to.
     pub channel: u8,
     /// Seconds on the device clock since the session started.
     pub t: f64,
+    /// Device counts exactly as received, before offset/scale/invert.
     pub raw: i32,
+    /// `raw` converted through `ChannelDescriptor::to_engineering`.
     pub value: f64,
 }
 

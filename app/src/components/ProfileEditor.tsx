@@ -17,6 +17,7 @@ function blankSegment(kind: Segment["kind"]): Segment {
   }
 }
 
+/** A new, empty profile with the given name: one four-second measured level at the current value. */
 export function blankProfile(name: string): Profile {
   return { schema: 2, name, description: "", soft_slope_pct_s: 10, end_at_zero: true, esc2: { mode: "off", k: 1 }, segments: [blankSegment("level")] };
 }
@@ -62,6 +63,7 @@ function sampleForPreview(p: Profile, points = 200): { t: number[]; esc1: number
 
 const ESC2_MODES: Esc2Mode[] = ["off", "same", "ratio", "independent"];
 
+/** Dialog to edit a profile's segments and preview its shape, then validate and save it. */
 export function ProfileEditor({ initial, onSaved, onClose }: { initial: Profile; onSaved: (p: Profile) => void; onClose: () => void }) {
   const { t } = useTranslation();
   const setError = useBench((s) => s.setError);

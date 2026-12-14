@@ -13,6 +13,7 @@ import { LineChart } from "./LineChart";
 
 type Mode = "line" | "heatmap";
 
+/** One channel's spectrum, as a line or, toggled, a spectrogram; recomputes when `series` changes. */
 export function SpectrumPanel({
   series,
   color,

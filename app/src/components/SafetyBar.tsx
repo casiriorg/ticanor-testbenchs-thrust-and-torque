@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import logo from "../assets/logo.png";
 import { api } from "../services/backend";
 import { useBench } from "../stores/benchStore";
 import { formatDuration } from "../utils/units";
@@ -45,6 +46,10 @@ export function SafetyBar() {
   return (
     <header className="safety-bar">
       <div className="bar-group">
+        <span className="brand">
+          <img src={logo} alt="" className="brand-logo" />
+          <span className="brand-title">TestBench</span>
+        </span>
         <span className={`chip conn-${c.state}`} title={connectionText}>{connectionText}</span>
         {connected && actuator !== "armed" && !snapshot.recording && <button className="link" onClick={() => void run(() => api.disconnect())}>{t("conn.disconnect")}</button>}
         {connected && snapshot.link.frames_lost > 0 && <span className="chip warn">{t("conn.framesLost", { count: snapshot.link.frames_lost })}</span>}

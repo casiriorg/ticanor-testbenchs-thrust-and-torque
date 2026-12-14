@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "../config/Defaults.h"
 #include "../hal/I2cBus.h"
 
 namespace tb {
@@ -17,9 +18,18 @@ constexpr uint16_t kIna226MfrId = 0x5449;
 
 constexpr uint8_t kIna228Mfr = 0x3E;
 constexpr uint8_t kIna228Dev = 0x3F;
+constexpr uint8_t kIna228Config = 0x00;
 constexpr uint8_t kIna228BusV = 0x05;
 constexpr uint8_t kIna228ShuntV = 0x04;
 constexpr uint16_t kIna228MfrId = 0x5449;
+constexpr uint16_t kIna228AdcRangeBit = 0x0010;  // CONFIG bit 4 (TI SLYS021A)
+
+// TI datasheet LSBs, used to turn the INA226-shaped compiled defaults into the
+// right nominal scale when an INA228 is identified instead (see
+// PowerMonitor::applyNominalScale). Current counts/A = R_shunt(ohm) / LSB(V).
+constexpr float kIna228VoltageCountsPerVolt = 5120.0f;      // 1 / 195.3125 uV (SLYS021A)
+constexpr float kIna228ShuntLsbVoltsRange0 = 312.5e-9f;     // ADCRANGE=0, +-163.84 mV
+constexpr float kIna228ShuntLsbVoltsRange1 = 78.125e-9f;    // ADCRANGE=1, +-40.96 mV
 
 uint16_t be16(const uint8_t* b) { return static_cast<uint16_t>((b[0] << 8) | b[1]); }
 
@@ -71,47 +81,67 @@ void PowerMonitor::poll(uint32_t nowMs) {
     case State::ProbeAddress:
       if (i2c::probe(scanAddr_)) {
         foundAddr_ = scanAddr_;
-        state_ = State::IdentifyIna226Mfr;
+        // Probe the INA228 first: its id registers (0x3E/0x3F) are
+        // unambiguous, since the INA226's register map stops at 0x07.
+        // The INA226's own id registers (0xFE/0xFF) are undefined on an
+        // INA228 and can alias a false match, so that order must not
+        // be swapped.
+        state_ = State::IdentifyIna228Mfr;
       } else {
         nextAddress();
       }
-      return;
-
-    case State::IdentifyIna226Mfr:
-      if (i2c::readRegister(foundAddr_, kIna226Mfr, buf, 2) && be16(buf) == kIna226MfrId) {
-        state_ = State::IdentifyIna226Die;
-      } else {
-        state_ = State::IdentifyIna228Mfr;
-      }
-      return;
-
-    case State::IdentifyIna226Die:
-      // A die id mismatch does not reject the chip: the manufacturer id
-      // already matched, and some second-sourced parts report a different
-      // revision in the low nibble.
-      i2c::readRegister(foundAddr_, kIna226Die, buf, 2);
-      chip_ = PmChip::Ina226;
-      state_ = State::Ready;
-      lastReadMs_ = nowMs;
-      readVoltageNext_ = true;
       return;
 
     case State::IdentifyIna228Mfr:
       if (i2c::readRegister(foundAddr_, kIna228Mfr, buf, 2) && be16(buf) == kIna228MfrId) {
         state_ = State::IdentifyIna228Die;
       } else {
-        nextAddress();  // not a recognised PM03D chip at this address
+        state_ = State::IdentifyIna226Mfr;
       }
       return;
 
     case State::IdentifyIna228Die:
-      // Device id upper 12 bits should read 0x228; not rejected on a
-      // mismatch here for the same reason as the INA226 die id above.
-      i2c::readRegister(foundAddr_, kIna228Dev, buf, 2);
+      // Device id upper 12 bits must read 0x228: unlike the INA226 die id
+      // below, this one is load-bearing (it is what tells an INA228 apart
+      // from a manufacturer-id-only false match), so a mismatch here falls
+      // back to the INA226 identification instead of accepting the chip.
+      if (i2c::readRegister(foundAddr_, kIna228Dev, buf, 2) && (be16(buf) >> 4) == 0x228) {
+        state_ = State::ReadIna228Config;
+      } else {
+        state_ = State::IdentifyIna226Mfr;
+      }
+      return;
+
+    case State::ReadIna228Config:
+      // ADCRANGE (CONFIG bit 4) picks the shunt-voltage LSB; read once so
+      // applyNominalScale() can derive the right counts/A for this chip.
+      ina228AdcRange1_ = i2c::readRegister(foundAddr_, kIna228Config, buf, 2) && (be16(buf) & kIna228AdcRangeBit) != 0;
       chip_ = PmChip::Ina228;
       state_ = State::Ready;
       lastReadMs_ = nowMs;
       readVoltageNext_ = true;
+      return;
+
+    case State::IdentifyIna226Mfr:
+      if (i2c::readRegister(foundAddr_, kIna226Mfr, buf, 2) && be16(buf) == kIna226MfrId) {
+        state_ = State::IdentifyIna226Die;
+      } else {
+        nextAddress();  // not a recognised PM03D chip at this address
+      }
+      return;
+
+    case State::IdentifyIna226Die:
+      // Die id upper 12 bits must read 0x226; some second-sourced parts
+      // report a different revision in the low nibble, so only that nibble
+      // is ignored.
+      if (i2c::readRegister(foundAddr_, kIna226Die, buf, 2) && (be16(buf) >> 4) == 0x226) {
+        chip_ = PmChip::Ina226;
+        state_ = State::Ready;
+        lastReadMs_ = nowMs;
+        readVoltageNext_ = true;
+      } else {
+        nextAddress();
+      }
       return;
 
     case State::Ready: {
@@ -146,6 +176,19 @@ void PowerMonitor::poll(uint32_t nowMs) {
 
     case State::NotFound:
       return;
+  }
+}
+
+void PowerMonitor::applyNominalScale(ChannelConfig& voltageCfg, ChannelConfig& currentCfg) const {
+  if (chip_ != PmChip::Ina228) {
+    return;
+  }
+  if (voltageCfg.calTime == 0) {
+    voltageCfg.scale = kIna228VoltageCountsPerVolt;
+  }
+  if (currentCfg.calTime == 0) {
+    const float shuntOhm = static_cast<float>(config_ != nullptr ? config_->pmShuntMicroOhm : defaults::kPmShuntMicroOhm) * 1e-6f;
+    currentCfg.scale = shuntOhm / (ina228AdcRange1_ ? kIna228ShuntLsbVoltsRange1 : kIna228ShuntLsbVoltsRange0);
   }
 }
 

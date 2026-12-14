@@ -202,6 +202,8 @@ pub fn plan_columns(
         .collect()
 }
 
+/// Writes `value` as pretty JSON, atomically (via a temp file and rename),
+/// so a crash mid-write never leaves a half-written file in `path`.
 pub fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     let tmp = path.with_extension("tmp");
     fs::write(&tmp, serde_json::to_string_pretty(value)?)?;
@@ -210,6 +212,10 @@ pub fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
 }
 
 impl Recorder {
+    /// Creates the recording folder, writes `setup.json` and the initial
+    /// `session.json`, and starts the disk-writer thread. Fails fast if
+    /// there is no enabled channel or too little free disk space, before
+    /// anything is written.
     pub fn start(
         options: &RecordingOptions,
         setup: &TestSetup,

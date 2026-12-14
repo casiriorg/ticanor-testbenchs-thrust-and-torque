@@ -310,6 +310,12 @@ function Comparison({ items, externals, onAddExternal, onRemoveExternal }: {
   );
 }
 
+/**
+ * The "Recordings" screen: browse, filter, replay and export past sessions, compare several
+ * of them (and external RCbenchmark-style CSVs) on shared throttle-curve axes, and save a PDF
+ * or CSV summary. Loaded recordings are cached in `cache` for the session so switching between
+ * them, or adding them to Comparison, does not re-read their files from disk each time.
+ */
 export function RecordingsView() {
   const { t } = useTranslation();
   const run = useBench((s) => s.run);

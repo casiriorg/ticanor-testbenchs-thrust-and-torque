@@ -83,6 +83,8 @@ impl TestSetup {
         join_words(&[&self.motor.brand, &self.motor.model])
     }
 
+    /// Short propeller label for folder names and lists, including size
+    /// as "`<diameter>x<pitch>`" or "`<diameter>in`" when known.
     pub fn propeller_label(&self) -> String {
         let size = match (self.propeller.diameter_in, self.propeller.pitch_in) {
             (Some(d), Some(p)) => format!("{d}x{p}"),

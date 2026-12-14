@@ -1,3 +1,5 @@
+//! Board discovery, connect/disconnect, and the bench snapshot the UI polls.
+
 use tauri::State;
 use tb_core::domain::DriverKind;
 use tb_core::services::bench::BenchSnapshot;

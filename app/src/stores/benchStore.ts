@@ -13,11 +13,11 @@ const UI_HEARTBEAT_MS = 300;
 
 /**
  * In-progress (not yet applied) calibration capture, kept in `localStorage` rather than
- * component state: it used to live as `useState` inside the Device view's Calibration
- * component, so it was wiped by switching tabs (the component unmounts) and, on Windows,
- * by the computer sleeping (the webview's GPU context is lost on resume often enough that
- * it reloads the page). The already-applied scale/offset is safe either way, since that is
- * written to the device's EEPROM; this is only the not-yet-confirmed points table.
+ * component state in the Device view's Calibration component: `useState` there would be wiped
+ * by switching tabs (the component unmounts) and, on Windows, by the computer sleeping (the
+ * webview's GPU context is lost on resume often enough that it reloads the page). The
+ * already-applied scale/offset is safe either way, since that is written to the device's
+ * EEPROM; this is only the not-yet-confirmed points table.
  */
 export interface CalibrationDraft {
   channelId: number;

@@ -18,12 +18,17 @@ const MIN_SEGMENT_S: f64 = 0.5;
 const MAX_SEGMENT_S: f64 = 3600.0;
 const DEFAULT_EASING_PCT: u8 = 60;
 
+/// How ESC2's throttle relates to ESC1's throughout a profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Esc2Mode {
+    /// ESC2 is not driven by this profile.
     Off,
+    /// ESC2 always mirrors ESC1.
     Same,
+    /// ESC2 is always ESC1's target times `Esc2Config::k`.
     Ratio,
+    /// Each `Transition`/`Ramp` segment sets its own `esc2_target`.
     Independent,
 }
 
@@ -33,6 +38,8 @@ impl Default for Esc2Mode {
     }
 }
 
+/// ESC2 behavior for a profile; only `k` is meaningful, and only in
+/// `Esc2Mode::Ratio`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Esc2Config {
     #[serde(default)]
@@ -92,6 +99,7 @@ fn default_discard() -> f64 {
 }
 
 impl Segment {
+    /// How long this segment lasts, regardless of its kind.
     pub fn duration_s(&self) -> f64 {
         match self {
             Segment::Transition { duration_s, .. }
@@ -101,6 +109,8 @@ impl Segment {
         }
     }
 
+    /// The `kind` discriminant as it appears in serialized JSON, for display
+    /// and for `ProfileTick::segment_kind`.
     pub fn kind_name(&self) -> &'static str {
         match self {
             Segment::Transition { .. } => "transition",
@@ -160,10 +170,15 @@ fn default_true() -> bool {
 /// Result of evaluating a profile at one instant.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ProfileTick {
+    /// ESC1 throttle fraction, 0..1.
     pub esc1: f64,
+    /// ESC2 throttle fraction, `None` when `Esc2Mode::Off`.
     pub esc2: Option<f64>,
+    /// Index into `Profile::segments` of the segment active at this instant.
     pub segment_index: usize,
     pub segment_kind: &'static str,
+    /// True inside a `Level` segment's flagged measurement window, once past
+    /// its `discard_s` settling time.
     pub measuring: bool,
 }
 
@@ -236,6 +251,8 @@ impl Profile {
         Resolved { bounds, v1, v2 }
     }
 
+    /// Sum of every segment's duration; when the profile does not run,
+    /// stops early.
     pub fn total_duration(&self) -> f64 {
         self.segments.iter().map(Segment::duration_s).sum()
     }

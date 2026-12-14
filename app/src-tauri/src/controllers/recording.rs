@@ -1,3 +1,5 @@
+//! Starting, stopping, listing, loading and exporting recordings.
+
 use tauri::State;
 use tb_core::analysis::curves::CurvePoint;
 use tb_core::analysis::tyto::{self, TytoVariant};

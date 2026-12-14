@@ -10,6 +10,7 @@ namespace tb {
 
 class Buzzer {
  public:
+  // Sets the output pin (255 disables the buzzer); configures it as output.
   void applyConfig(uint8_t pin);
 
   // Fixed patterns (docs/safety.md).
@@ -23,6 +24,7 @@ class Buzzer {
   // `count` beeps of `onMs` separated by `offMs`.
   void beep(uint8_t count, uint16_t onMs, uint16_t offMs);
 
+  // Advances whichever pattern is running; must be called every loop pass.
   void update(uint32_t nowMs);
 
  private:

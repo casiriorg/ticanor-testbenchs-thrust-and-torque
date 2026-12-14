@@ -168,6 +168,10 @@ impl Default for AppSettings {
 }
 
 impl AppSettings {
+    /// Checks every field that must hold a sane value before the settings
+    /// are saved or used; called by both `SettingsStore::save` and
+    /// `SettingsStore::load` (a loaded file that fails this falls back to
+    /// defaults rather than running with a nonsensical value).
     // `!(x > 0.0)` is deliberate: unlike `x <= 0.0` it also rejects NaN.
     #[allow(clippy::neg_cmp_op_on_partial_ord)]
     pub fn validate(&self) -> Result<()> {

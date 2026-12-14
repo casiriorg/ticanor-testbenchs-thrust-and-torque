@@ -37,6 +37,9 @@ pub enum Trip {
     UiSilent,
 }
 
+/// The PC-side half of the two-layer safety design (see the module doc).
+/// Holds no I/O; callers drive it with their own clock so every rule can be
+/// unit tested without real time passing.
 pub struct SafetySupervisor {
     limits: SafetyLimits,
     last_ui: Option<Instant>,
@@ -49,6 +52,8 @@ pub struct SafetySupervisor {
 }
 
 impl SafetySupervisor {
+    /// Starts disarmed, with no setpoint history and the UI considered
+    /// silent until `note_ui_alive` is called.
     pub fn new(limits: SafetyLimits) -> Self {
         Self {
             limits,
@@ -141,6 +146,8 @@ impl SafetySupervisor {
         shaped
     }
 
+    /// Records a heartbeat from the window; resets the dead-man timer that
+    /// `ui_expired` checks.
     pub fn note_ui_alive(&mut self, now: Instant) {
         self.last_ui = Some(now);
     }

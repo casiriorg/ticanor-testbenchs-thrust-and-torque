@@ -15,6 +15,7 @@ pub struct Stats {
     pub rate_hz: f64,
 }
 
+/// Arithmetic mean; `NaN` for an empty slice.
 pub fn mean(values: &[f64]) -> f64 {
     if values.is_empty() {
         return f64::NAN;
@@ -22,6 +23,8 @@ pub fn mean(values: &[f64]) -> f64 {
     values.iter().sum::<f64>() / values.len() as f64
 }
 
+/// Sample standard deviation (Bessel's correction); `0.0` for fewer than
+/// two values.
 pub fn std_dev(values: &[f64]) -> f64 {
     if values.len() < 2 {
         return 0.0;
@@ -30,6 +33,7 @@ pub fn std_dev(values: &[f64]) -> f64 {
     (values.iter().map(|v| (v - m).powi(2)).sum::<f64>() / (values.len() - 1) as f64).sqrt()
 }
 
+/// Summary statistics of a whole series; `None` for an empty one.
 pub fn describe(series: &Series) -> Option<Stats> {
     if series.is_empty() {
         return None;

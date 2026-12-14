@@ -38,7 +38,7 @@ const reference: Reference = {
     propeller_direction: ["CW", "CCW"], propeller_blades: [2, 3], esc_protocol: ["PWM", "DShot300"],
     battery_chemistry: ["LiPo", "Li-ion"], battery_cells: [4, 6],
   },
-  default_settings: settings, data_dir: "Documents/ThrustBench (browser mock)", app_version: "1.3.2-mock", protocol_version: 2,
+  default_settings: settings, data_dir: "Documents/ThrustBench (browser mock)", app_version: "1.3.3-mock", protocol_version: 2,
 };
 
 function channel(id: number, sensor_type: number, unit: number, scale: number, name: string): ChannelDescriptor {
@@ -82,7 +82,7 @@ function alarm(level_: Alarm["level"], code: string, message: string) {
 function snapshot(): BenchSnapshot {
   return {
     connection: connected ? { state: "connected", port: "simulator" } : { state: "searching" },
-    simulated: connected, device: connected ? { protocol_version: 2, firmware: "1.3.2", uid: globals.device_uid, channel_count: channels.length, capabilities: 1 | 4, defaults_loaded: false } : null,
+    simulated: connected, device: connected ? { protocol_version: 2, firmware: "1.3.3", uid: globals.device_uid, channel_count: channels.length, capabilities: 1 | 4, defaults_loaded: false } : null,
     channels: connected ? channels : [],
     status: connected ? {
       actuator, streaming: true, config_dirty: false, defaults_loaded: false, tx_overflow: false,
@@ -521,17 +521,17 @@ function buildTytoCsv(data: RecordingData): string {
 /** Mirrors `read_rcbenchmark_csv` closely enough for the mock's own export to round-trip. */
 function parseRcbenchmarkCsv(text: string): CurvePoint[] {
   const lines = text.split(/\r?\n/).filter((l) => l.trim() !== "");
-  if (lines.length === 0) throw new Error("the file is empty");
+  if (lines.length === 0) throw { code: "format", message: "the file is empty" };
   const names = lines[0].split(",").map((s) => s.trim());
   const find = (needle: string) => names.findIndex((n) => n.toLowerCase() === needle.toLowerCase());
   const thrustCols: [string, number][] = [["Thrust (kgf)", 9.80665], ["Thrust (gf)", 9.80665 / 1000], ["Thrust (N)", 1]];
   const thrustCol = thrustCols.map(([h, f]) => [find(h), f] as [number, number]).find(([i]) => i >= 0);
-  if (!thrustCol) throw new Error("no recognised thrust column (kgf, gf or N)");
+  if (!thrustCol) throw { code: "format", message: "no recognised thrust column (kgf, gf or N)" };
   const torqueCols: [string, number][] = [["Torque (N·m)", 1], ["Torque (N·mm)", 1e-3]];
   const torqueCol = torqueCols.map(([h, f]) => [find(h), f] as [number, number]).find(([i]) => i >= 0);
   const throttleIdx = find("Throttle (%)");
   const escIdx = find("ESC signal (µs)");
-  if (throttleIdx < 0 && escIdx < 0) throw new Error("no Throttle (%) or ESC signal column");
+  if (throttleIdx < 0 && escIdx < 0) throw { code: "format", message: "no Throttle (%) or ESC signal column" };
 
   const points: CurvePoint[] = [];
   for (const line of lines.slice(1)) {

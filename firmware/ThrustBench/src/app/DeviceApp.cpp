@@ -257,6 +257,7 @@ void DeviceApp::loop() {
   // 3. Power module, accelerometers, stop-loop sense and the trips that
   // depend on the power module.
   g_powerMonitor.poll(nowMs);
+  g_powerMonitor.applyNominalScale(g_config.data().channels[kCalVoltage], g_config.data().channels[kCalCurrent]);
   g_accel1.poll();
   g_accel2.poll();
   pollEstopSense(nowMs);

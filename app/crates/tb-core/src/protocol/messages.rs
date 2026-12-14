@@ -29,6 +29,7 @@ pub enum Command {
 }
 
 impl Command {
+    /// The wire command code this variant encodes to.
     pub fn kind(&self) -> u8 {
         match self {
             Command::GetInfo => cmd::GET_INFO,
@@ -48,6 +49,7 @@ impl Command {
         }
     }
 
+    /// This command's wire payload, for `kind()`'s frame.
     pub fn payload(&self) -> Vec<u8> {
         match self {
             Command::GetChannel(index) => vec![*index],
@@ -78,6 +80,8 @@ impl Command {
         }
     }
 
+    /// Decodes a command from a received frame (used by the simulator,
+    /// which plays the device side of the protocol).
     pub fn parse(frame: &Frame) -> Result<Self> {
         let p = &frame.payload;
         let need = |n: usize| -> Result<()> {
@@ -158,6 +162,7 @@ fn u32_at(p: &[u8], i: usize) -> u32 {
 }
 
 impl DeviceMessage {
+    /// The wire message code this variant encodes to.
     pub fn kind(&self) -> u8 {
         match self {
             DeviceMessage::Info(_) => msg::INFO,
@@ -170,6 +175,7 @@ impl DeviceMessage {
         }
     }
 
+    /// Decodes a message received from the device.
     pub fn parse(frame: &Frame) -> Result<Self> {
         let p = &frame.payload;
         let short = || Error::Protocol(format!("message 0x{:02X}: payload too short ({})", frame.kind, p.len()));

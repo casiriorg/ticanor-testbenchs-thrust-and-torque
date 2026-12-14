@@ -14,6 +14,18 @@
     "moreInfo": "More information",
     "remove": "Remove"
   },
+  "error": {
+    "io": "I/O error",
+    "serial": "Serial port error",
+    "protocol": "Protocol error",
+    "timeout": "The device did not answer in time",
+    "rejected": "The device rejected the command",
+    "not_connected": "No device is connected",
+    "safety": "Blocked by a safety rule",
+    "recording": "Recording error",
+    "invalid": "Invalid input",
+    "format": "Data format error"
+  },
   "conn": {
     "idle": "Not connected",
     "searching": "Searching for the board…",
@@ -105,6 +117,14 @@
     "deleteSaved": "Delete profile",
     "valid": "Within ceiling, ends at 0 %, slope OK",
     "measuring": "measurement window active",
+    "templates": {
+      "staircaseReturn": { "name": "Staircase with return to zero", "description": "Holds each level, cools back to 0 % between steps. Best for thrust-versus-throttle curves without heat build-up." },
+      "continuousStaircase": { "name": "Continuous staircase", "description": "One level after another with no cool-down between steps. Faster than the staircase with return to zero, but heats up more." },
+      "warmUp": { "name": "Warm-up", "description": "Short low levels with long pauses to bring the motor and bearings up to temperature before a test." },
+      "slowRamp": { "name": "Slow ramp up and down", "description": "Linear ramp to the top level and back. Shows hysteresis and resonances." },
+      "stepResponse": { "name": "Eased step response", "description": "Jumps between two levels with the shortest transitions the slope limit allows, to measure how fast the motor and propeller respond." },
+      "enduranceHold": { "name": "Endurance hold", "description": "One long level, eased in and out, to see drift and heating over time." }
+    },
     "name": "Name",
     "softSlope": "Soft slope limit (%/s)",
     "endAtZero": "End at 0 %",

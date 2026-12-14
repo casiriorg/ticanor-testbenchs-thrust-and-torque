@@ -8,6 +8,7 @@ import { NumberField, SelectField, TextField } from "./Fields";
 
 const STORAGE_KEY = "thrustbench.lastSetup";
 
+/** A `TestSetup` with every field blank, for a recording with nothing filled in yet. */
 export function emptySetup(): TestSetup {
   return {
     motor: { brand: "", model: "", kv: null, stator: "", poles: null, mass_g: null, kind: "outrunner", condition: "" },
