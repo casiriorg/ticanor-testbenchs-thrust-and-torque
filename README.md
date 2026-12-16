@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/casiriorg/ticanor-testbenchs-thrust-and-torque/actions/workflows/ci.yml/badge.svg)](https://github.com/casiriorg/ticanor-testbenchs-thrust-and-torque/actions/workflows/ci.yml)
 [![Status: hardware validation pending](https://img.shields.io/badge/status-hardware%20validation%20pending-orange)](#1-status)
-[![Version 1.3.3](https://img.shields.io/badge/version-1.3.3-blue)](docs/changelog)
+[![Version 1.3.4](https://img.shields.io/badge/version-1.3.4-blue)](docs/changelog)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [![Rust](https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white)](app/crates/tb-core)
@@ -14,7 +14,7 @@
 Test bench for drone motors and propellers: an Arduino Nano firmware that reads two load cells (thrust and torque),
 an accelerometer, an infrared RPM sensor and a PM03D power module (voltage and current), and drives one or two ESCs;
 and a desktop application that shows, records, replays, compares and exports the data, and runs eased throttle test
-profiles. Version 1.3.3: application and firmware share this number. The manual is still at 1.3.2, pending a
+profiles. Version 1.3.4: application and firmware share this number. The manual is still at 1.3.2, pending a
 rebuild (see `docs/manual/ERRATA.md`).
 
 ## Index
@@ -189,16 +189,18 @@ driver (`CH341S64.SYS`, used by the Nano's USB chip), which crashes Windows itse
 (`DRIVER_IRQL_NOT_LESS_OR_EQUAL`) under sustained serial traffic, not something the application can cause or fix
 from user space. Driver version 3.9.x is the one most often reported with this bug.
 
-To confirm it on your machine, open Event Viewer → Windows Logs → System and look for a "BugCheck" event from
-`Microsoft-Windows-WER-SystemErrorReporting` naming `CH341S64.SYS`. If found:
+**Confirmed fix on this bench:** updating to driver version 4.0 from
+[WCH's own CH341SER download page](https://www.wch-ic.com/downloads/CH341SER_ZIP.html) stopped the restarts, tested
+on the actual hardware. If you are on 3.9.x, update to 4.0 (or newer) from that page rather than rolling back.
+
+To confirm the bug on your machine before updating, open Event Viewer → Windows Logs → System and look for a
+"BugCheck" event from `Microsoft-Windows-WER-SystemErrorReporting` naming `CH341S64.SYS`. If found:
 
 1. Check the installed driver version: Device Manager → Ports (COM & LPT) → the CH340 device → Properties →
-   Driver → Driver Details. If it is 3.9.x, roll it back to an older build (3.5, or anything 2019-dated) rather
-   than updating further; WCH's own download page serves the latest version, which is the one implicated.
+   Driver → Driver Details. Update it from WCH's page above. If 4.0 (or newer) does not help, try rolling back to
+   an older build instead (3.5, or anything 2019-dated).
    - [SparkFun: How to Install CH340 Drivers](https://learn.sparkfun.com/tutorials/how-to-install-ch340-drivers/all#drivers-if-you-need-them)
-     (has links to older driver packages)
-   - [WCH's CH341SER download](https://www.wch-ic.com/downloads/CH341SER_ZIP.html) (the vendor's page; check the
-     version it currently serves before installing)
+     (has links to older driver packages, for the rollback case)
 2. Also worth doing regardless of version: Device Manager → the CH340 device → Properties → Power Management →
    uncheck "Allow the computer to turn off this device to save power" (do the same for the USB Root Hub it is on).
 

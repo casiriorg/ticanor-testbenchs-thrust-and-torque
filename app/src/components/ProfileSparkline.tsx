@@ -19,10 +19,11 @@ function points(segments: Segment[]): string {
 }
 
 /** Tiny throttle-vs-time preview of a profile's shape (staircase, ramp, pulse...). */
-export function ProfileSparkline({ segments }: { segments: Segment[] }) {
+export function ProfileSparkline({ segments, title }: { segments: Segment[]; title?: string }) {
   if (segments.length === 0) return null;
   return (
-    <svg className="profile-spark" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+    <svg className="profile-spark" viewBox={`0 0 ${W} ${H}`} role={title ? "img" : undefined} aria-label={title} aria-hidden={title ? undefined : true}>
+      {title && <title>{title}</title>}
       <polyline points={points(segments)} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );

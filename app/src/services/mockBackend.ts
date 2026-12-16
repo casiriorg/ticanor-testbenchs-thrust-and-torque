@@ -38,7 +38,7 @@ const reference: Reference = {
     propeller_direction: ["CW", "CCW"], propeller_blades: [2, 3], esc_protocol: ["PWM", "DShot300"],
     battery_chemistry: ["LiPo", "Li-ion"], battery_cells: [4, 6],
   },
-  default_settings: settings, data_dir: "Documents/ThrustBench (browser mock)", app_version: "1.3.3-mock", protocol_version: 2,
+  default_settings: settings, data_dir: "Documents/ThrustBench (browser mock)", app_version: "1.3.4-mock", protocol_version: 2,
 };
 
 function channel(id: number, sensor_type: number, unit: number, scale: number, name: string): ChannelDescriptor {
@@ -82,7 +82,7 @@ function alarm(level_: Alarm["level"], code: string, message: string) {
 function snapshot(): BenchSnapshot {
   return {
     connection: connected ? { state: "connected", port: "simulator" } : { state: "searching" },
-    simulated: connected, device: connected ? { protocol_version: 2, firmware: "1.3.3", uid: globals.device_uid, channel_count: channels.length, capabilities: 1 | 4, defaults_loaded: false } : null,
+    simulated: connected, device: connected ? { protocol_version: 2, firmware: "1.3.4", uid: globals.device_uid, channel_count: channels.length, capabilities: 1 | 4, defaults_loaded: false } : null,
     channels: connected ? channels : [],
     status: connected ? {
       actuator, streaming: true, config_dirty: false, defaults_loaded: false, tx_overflow: false,
@@ -403,11 +403,11 @@ function seriesOf(samples: Sample[], id: number, t0: number): Series {
   return { t: picked.map((s) => s.t - t0), v: picked.map((s) => s.value) };
 }
 
-function store(id: string, samples: Sample[], setup: TestSetup, started: Date) {
+function store(id: string, samples: Sample[], setup: TestSetup, started: Date, profile: Profile | null = null) {
   const t0 = samples[0]?.t ?? 0;
   const duration = samples.length ? samples[samples.length - 1].t - t0 : 0;
   library.set(id, {
-    meta: { id, started_at: started.toISOString(), ended_at: new Date().toISOString(), state: "complete", driver: "nano_pwm", profile: null, events: [], rows: samples.length, dropped_rows: 0, frames_lost: 0, duration_s: duration },
+    meta: { id, started_at: started.toISOString(), ended_at: new Date().toISOString(), state: "complete", driver: "nano_pwm", profile, events: [], rows: samples.length, dropped_rows: 0, frames_lost: 0, duration_s: duration },
     setup,
     channels: channels.map((c) => ({ channel_id: c.id, sensor_type: c.sensor_type, key: c.name, name: c.name, unit: reference.sensor_catalog.find((e) => e.code === c.sensor_type)?.unit ?? "", series: seriesOf(samples, c.id, t0) })),
   });
@@ -422,6 +422,21 @@ export function emptySetup(): TestSetup {
     test: { operator: "", ambient_temp_c: null, altitude_m: null, notes: "" },
   };
 }
+
+/** Mirrors the staircase `seedLibrary` simulates below, so the demo recording's profile
+ * preview matches the shape of its own data instead of being unrelated to it. */
+const DEMO_STAIRCASE_PROFILE: Profile = {
+  schema: 2,
+  name: "Staircase demo",
+  description: "",
+  soft_slope_pct_s: 10,
+  end_at_zero: true,
+  esc2: { mode: "off", k: 1 },
+  segments: [1, 2, 3, 4, 5, 6].flatMap((step): Segment[] => [
+    { kind: "transition", target: step * 10, duration_s: 0.1, easing_pct: 0 },
+    { kind: "level", duration_s: 3.9, measure: false, discard_s: 0 },
+  ]),
+};
 
 /** Two demo recordings (a staircase each) so the library is not empty. */
 function seedLibrary() {
@@ -441,7 +456,7 @@ function seedLibrary() {
     setup.motor.model = model as string;
     setup.propeller.brand = "Walkera";
     setup.propeller.diameter_in = 15.5;
-    store(`2026-11-1${n}_100000_${brand}-demo`, samples, setup, new Date(Date.UTC(2026, 10, 10 + n, 15)));
+    store(`2026-11-1${n}_100000_${brand}-demo`, samples, setup, new Date(Date.UTC(2026, 10, 10 + n, 15)), n === 0 ? DEMO_STAIRCASE_PROFILE : null);
   });
 }
 
@@ -697,7 +712,7 @@ export const mockBackend: Backend = {
   },
   async listRecordings() {
     const label = (s: TestSetup) => [s.motor.brand, s.motor.model].filter(Boolean).join(" ");
-    return [...library.values()].map<RecordingSummary>((d) => ({ id: d.meta.id, path: `mock/${d.meta.id}`, started_at: d.meta.started_at, duration_s: d.meta.duration_s, state: d.meta.state, rows: d.meta.rows, motor: label(d.setup), propeller: [d.setup.propeller.brand, d.setup.propeller.diameter_in ? `${d.setup.propeller.diameter_in}in` : ""].filter(Boolean).join(" "), notes: d.setup.test.notes, event_count: 0 })).sort((a, b) => b.started_at.localeCompare(a.started_at));
+    return [...library.values()].map<RecordingSummary>((d) => ({ id: d.meta.id, path: `mock/${d.meta.id}`, started_at: d.meta.started_at, duration_s: d.meta.duration_s, state: d.meta.state, rows: d.meta.rows, motor: label(d.setup), propeller: [d.setup.propeller.brand, d.setup.propeller.diameter_in ? `${d.setup.propeller.diameter_in}in` : ""].filter(Boolean).join(" "), notes: d.setup.test.notes, event_count: 0, profile: d.meta.profile })).sort((a, b) => b.started_at.localeCompare(a.started_at));
   },
   async loadRecording(id) { need(library.has(id), `recording ${id} was not found`, "recording"); return library.get(id)!; },
   async computeStats(series) {

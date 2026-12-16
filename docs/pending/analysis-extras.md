@@ -13,5 +13,6 @@ application) and are removed from this list.
 - **Manual port selection.** `list_ports`/`connect_port` exist in the core and the controllers; add a port picker.
 - **Python inside the application.** Kept out on purpose (packaging cost). If needed later, ship the notebooks'
   package as a sidecar executable and call it from a controller.
-- **Recording format.** One sparse CSV works at today's rates. With 1 kHz accelerometers, write one file per rate
-  group (`data_80hz.csv`, `data_1khz.csv`) or add a binary option.
+- **Recording format.** One sparse CSV works at today's rates. With a 4 kHz-capable accelerometer (MPU9250/9255 on
+  a GY-91, see "Accelerometer bandwidth and GY-91 support" in `docs/changelog/v1.3.4.md`), write one file per rate group (`data_80hz.csv`,
+  `data_4khz.csv`) or add a binary option.

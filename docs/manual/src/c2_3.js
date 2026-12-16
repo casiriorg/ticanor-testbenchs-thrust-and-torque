@@ -18,7 +18,7 @@ module.exports = (h) => {
   h.Tab('bom-elec', 'Electrónica', ['Elemento', 'Cant.', 'Especificación y observaciones'], [
     ['Arduino Nano (ATmega328P, CH340)', '1', 'En zócalos sobre la placa de interfaz.'],
     ['Módulo HX711', '2', 'Uno por celda, canal A con ganancia 128, a 80 SPS (pin RATE en alto).'],
-    ['MPU6050 (GY-521)', '1 (+1)', 'El del motor en J5; uno opcional en la base, en J6 con AD0 en alto.'],
+    ['MPU6050 (GY-521)', '1 (+1)', 'El del motor en J5; uno opcional en la base, en J6 con AD0 en alto. Un GY-91 (MPU9250 o MPU9255) es intercambiable en cualquiera de los dos conectores, identificado automáticamente, para un ancho de banda mayor a los ≈260 Hz del MPU6050.'],
     ['Sensor infrarrojo de RPM (TCRT5000 o similar)', '1', 'Salidas digital y analógica; cinta reflectiva para la campana del motor.'],
     ['Módulo de potencia Holybro PM03D', '1', 'Tensión y corriente por I2C, hasta 6S; el ESC se suelda a sus almohadillas; cable CLIK-Mate de 6 pines.'],
     ['ESC MAD AMPX 40A (2 a 6S)', '1', 'PWM estándar; sin BEC ni telemetría.'],

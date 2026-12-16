@@ -26,6 +26,8 @@ const COLORS: Record<number, string> = { [SENSOR.thrust]: "#3cb8c6", [SENSOR.tor
 const ACCEL_SENSOR_TYPES = new Set([16, 17, 18, 19, 20, 21]);
 /** Sensor type code for the PM03D current channel (`sensor_catalog` in defaults.json). */
 const CURRENT_SENSOR_TYPE = 33;
+/** Vibration orders of particular interest, shaded on the accelerometer spectrum's side panel. */
+const VIBRATION_BAND_HZ: [number, number] = [100, 800];
 
 function channelLabel(channel: ChannelDescriptor, settings: AppSettings): string {
   const name = settings.channel_names[String(channel.id)] ?? channel.name;
@@ -321,7 +323,14 @@ function LiveSpectrum({ channel }: { channel: ChannelDescriptor }) {
     <>
       {/* The window length is already shown by the Display panel's own control; repeating it here was redundant. */}
       <p className="muted small">{t("live.spectrumOf", { name: prettyChannelName(channel.name) })}</p>
-      <SpectrumPanel series={series} color={COLORS[channel.sensor_type]} unit={display.unit} convert={display.convert} exportName={`${channel.name}_monitor`} />
+      <SpectrumPanel
+        series={series}
+        color={COLORS[channel.sensor_type]}
+        unit={display.unit}
+        convert={display.convert}
+        exportName={`${channel.name}_monitor`}
+        highlightBand={ACCEL_SENSOR_TYPES.has(channel.sensor_type) ? VIBRATION_BAND_HZ : undefined}
+      />
     </>
   );
 }

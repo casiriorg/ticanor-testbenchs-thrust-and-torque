@@ -70,7 +70,10 @@ Do **not** connect the ESC's BEC 5 V to the Nano while USB is plugged in (the AM
 
 - **MPU6050 (GY-521)** on J5, bolted rigidly to the motor adapter D behind the motor, Z axis along the motor axis.
   A second unit on the frame goes on J6 with AD0 high (address 0x69). The GY-521 has its own regulator and I2C
-  pull-ups; no extra pull-ups are needed unless the bus fails without it.
+  pull-ups; no extra pull-ups are needed unless the bus fails without it. A GY-91 (MPU9250 or MPU9255) is a
+  drop-in alternative on either connector: same pinout and register layout, identified automatically by the
+  firmware, and the only way to get accelerometer bandwidth past the MPU6050's ~260 Hz ceiling (see
+  "Accelerometer bandwidth and GY-91 support" in `docs/changelog/v1.3.4.md`). Its magnetometer is unused.
 - **Infrared pickup** (TCRT5000 module or similar) on J9, aimed at a reflective mark on the motor bell, shielded from
   ambient light. Set pulses per revolution in Device. The analog output on A3 helps set the module's threshold.
 

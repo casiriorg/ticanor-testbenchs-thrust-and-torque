@@ -225,6 +225,8 @@ export interface RecordingSummary {
   propeller: string;
   notes: string;
   event_count: number;
+  /** The throttle test profile run during this recording, if any. */
+  profile: Profile | null;
 }
 
 export interface RecordingEvent {

@@ -161,7 +161,7 @@
   "live": {
     "tare": "Tarar",
     "taring": "Tarando…",
-    "powerChip": "Chip detectado: {{chip}}",
+    "detectedChip": "Chip detectado: {{chip}}",
     "window": "Ventana",
     "smoothing": "Suavizado",
     "mains": "Filtro de red",
@@ -177,7 +177,10 @@
     "cellMax": "Máximo de la celda",
     "spectrumView": "Vista del espectro",
     "spectrumLine": "Línea (amplitud vs frecuencia)",
-    "spectrumHeatmap": "Mapa de calor (frecuencia en el tiempo)"
+    "spectrumHeatmap": "Mapa de calor (frecuencia en el tiempo)",
+    "heatmapColors": "Colores del mapa de calor",
+    "heatmapSequential": "Escala azul",
+    "heatmapSpectral": "Escala verde-amarillo-rojo"
   },
   "rec": {
     "title": "Grabación",
@@ -419,7 +422,8 @@
     "calibration": "Valores de calibración",
     "captureSeconds": "Tiempo de captura (s)",
     "saved": "Ajustes guardados.",
-    "version": "Aplicación {{app}} · protocolo {{protocol}}"
+    "version": "Aplicación {{app}} · protocolo {{protocol}}",
+    "madeBy": "Hecho por"
   },
   "alarm": {
     "estop": "Paro de emergencia presionado. Libéralo para volver a armar.",

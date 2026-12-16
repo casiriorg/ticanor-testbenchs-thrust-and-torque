@@ -127,9 +127,17 @@ comma, colon, semicolon or parentheses instead, or rephrase the sentence.
 ## Changelog
 
 Every code change (a bug fix, a feature, anything beyond answering a question) gets one entry in
-`../docs/changelog/`, named `log_<two-word-description>_<YYYYMMDD-HHMM>.md` (e.g. `log_monitor-limits_20261118-2300.md`).
+`../docs/changelog/`, named `log_<two-word-description>_<YYYYMMDD-HHMM>.md` (e.g. `log_current-tare_20261214-0132.md`).
 Each entry is a brief, per-feature-granular summary of what changed and why (not a diff dump); a few lines per
 distinct piece of the change is enough.
+
+When a new version is tagged, fold every `log_*.md` entry made since the previous tag into one
+`v<version>.md` file in `../docs/changelog/` (e.g. `v1.3.3.md`), in chronological order, each kept under its
+original title with a line noting which `log_*.md` file it came from and its timestamp; then delete the
+individual `log_*.md` files it absorbed. This loses no information, it only merges many small entries from a
+shipped version into one file per version, so the directory does not fill up with dozens of per-feature
+files for releases that are already out. Entries made after the latest tag stay as individual `log_*.md`
+files, ungrouped, until the next tag folds them in.
 
 ### Extending (from `../docs/architecture.md`)
 

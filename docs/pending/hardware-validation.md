@@ -13,8 +13,9 @@ results go in the table at the end, which becomes the bench's acceptance record.
 - [ ] 3. **HX711 rate.** Record ten seconds; "Rate (Hz)" in Statistics about 80 per load cell (10 means RATE is low).
 - [ ] 4. **Pin map.** Press on the thrust cell: only thrust moves (DT on D5, SCK on D4); press on the torque cell: only
   torque moves. Note the idle noise (standard deviation) of both.
-- [ ] 5. **I2C bus.** MPU6050 values change when the head is tapped; the PM03D is reported absent (battery off) without
-  disturbing the other channels.
+- [ ] 5. **I2C bus.** Accelerometer values change when the head is tapped; the app's info tooltip on an
+  acceleration channel names the chip it detected (MPU6050, or MPU9250/MPU9255 on a GY-91); the PM03D is reported
+  absent (battery off) without disturbing the other channels.
 - [ ] 6. **RPM sensor.** Pass the mark by hand: RPM channel reacts; the A3 diagnostic shows a clear swing.
 - [ ] 7. **Loop timing.** `loop_max_us` well under 1000 with all sensors on; `tx_dropped` stays 0.
 - [ ] 8. **ESC signal, no motor power.** Oscilloscope or servo tester on J8 pin 3: 1000 µs disarmed; pulse follows the

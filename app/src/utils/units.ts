@@ -79,29 +79,44 @@ function parsePowerMonitorName(raw: string): { key: "voltage" | "current"; chip:
 }
 
 /**
+ * The accelerometer firmware appends one letter to its channel name, but only for a chip
+ * other than the MPU6050 this bench shipped with (`Mpu6050Sensor.cpp`'s 8-byte channel
+ * name limit leaves room for one): "a" for an MPU9250, "b" for an MPU9255 (both found on a
+ * GY-91 breakout). A plain "acc1_x" is an MPU6050, same as before this distinction existed.
+ */
+function parseAccelName(raw: string): { unit: string; axis: string; chip: string } | null {
+  const m = /^acc(\d+)_([xyz])([ab])?$/i.exec(raw);
+  if (!m) return null;
+  const chip = m[3]?.toLowerCase() === "a" ? "MPU9250" : m[3]?.toLowerCase() === "b" ? "MPU9255" : "MPU6050";
+  return { unit: m[1], axis: m[2].toUpperCase(), chip };
+}
+
+/**
  * Display label for a raw firmware channel name (`ChannelDescriptor.name`), localised to
  * the active language where a translation exists (e.g. "thrust" becomes "Empuje" in
- * Spanish). Otherwise falls back to a readable label: "acc1_x" (MPU6050 unit 1, X axis)
- * becomes "Accel. 1 X" instead of the naive "Acc1_x" a plain capitalised first letter
- * would give.
+ * Spanish). Otherwise falls back to a readable label: "acc1_x" (accelerometer unit 1, X
+ * axis) becomes "Accel. 1 X" instead of the naive "Acc1_x" a plain capitalised first
+ * letter would give.
  */
 export function prettyChannelName(raw: string): string {
   const power = parsePowerMonitorName(raw);
   if (power) return i18n.t(`lib.${power.key}`);
   const key = CHANNEL_NAME_KEYS[raw.toLowerCase()];
   if (key) return i18n.t(key);
-  const accel = /^acc(\d+)_([xyz])$/i.exec(raw);
-  if (accel) return `Accel. ${accel[1]} ${accel[2].toUpperCase()}`;
+  const accel = parseAccelName(raw);
+  if (accel) return `Accel. ${accel.unit} ${accel.axis}`;
   const override = CHANNEL_NAME_OVERRIDES[raw.toLowerCase()];
   if (override) return override;
   return raw.charAt(0).toUpperCase() + raw.slice(1);
 }
 
-/** Tooltip text for `prettyChannelName`'s PM03D case, or `null` for channels with
- * nothing extra to say (everything but the two power-monitor channels). */
+/** Tooltip text for `prettyChannelName`'s PM03D and accelerometer cases, or `null` for
+ * channels with nothing extra to say. */
 export function channelInfoTip(raw: string): string | null {
   const power = parsePowerMonitorName(raw);
-  return power ? i18n.t("live.powerChip", { chip: power.chip }) : null;
+  if (power) return i18n.t("live.detectedChip", { chip: power.chip });
+  const accel = parseAccelName(raw);
+  return accel ? i18n.t("live.detectedChip", { chip: accel.chip }) : null;
 }
 
 export function formatDuration(seconds: number): string {

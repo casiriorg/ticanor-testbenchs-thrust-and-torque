@@ -56,14 +56,6 @@ export function SafetyBar() {
       </div>
 
       <div className="bar-group">
-        {connected && (
-          <span
-            className={`state state-${actuator ?? "none"}`}
-            title={actuator === "e_stop" && snapshot.status?.estop_cause ? t(`safety.estopCause.${snapshot.status.estop_cause}`) : undefined}
-          >
-            {t(`actuator.${actuator ?? "none"}`)}
-          </span>
-        )}
         {snapshot.recording && <span className="chip rec">● {t("rec.active")} {formatDuration(snapshot.recording.elapsed_s)}</span>}
         {actuator === "e_stop" && snapshot.status?.estop_cause && snapshot.status.estop_cause !== "command" && (
           <span className="chip warn">{t(`safety.estopCause.${snapshot.status.estop_cause}`)}</span>
@@ -77,6 +69,12 @@ export function SafetyBar() {
             {snapshot.driver ? t(`driver.${snapshot.driver}.name`) : t("driver.notChosen")}
           </button>
           <span className="bar-sep" />
+          <span
+            className={`state state-${actuator ?? "none"}`}
+            title={actuator === "e_stop" && snapshot.status?.estop_cause ? t(`safety.estopCause.${snapshot.status.estop_cause}`) : undefined}
+          >
+            {t(`actuator.${actuator ?? "none"}`)}
+          </span>
           {actuator === "e_stop" && <button onClick={() => void run(() => api.clearEstop())}>{t("safety.clearEstop")}</button>}
           {actuator === "failsafe" && <button onClick={() => void run(() => api.disarm())} title={t("safety.failsafeHint")}>{t("safety.disarm")}</button>}
           <button id="estop" className="estop" title={t("safety.estopHint")} onClick={() => void api.estop()}>{t("safety.estop")}</button>

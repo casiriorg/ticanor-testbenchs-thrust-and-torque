@@ -81,3 +81,25 @@ export function TareIcon(props: IconProps) {
 export function VerifyPointIcon(props: IconProps) {
   return <Svg {...props}><circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.5 2.5L16 9.5" /></Svg>;
 }
+
+export function PlayIcon(props: IconProps) {
+  return <Svg {...props}><path d="M7 4.5v15l13-7.5Z" fill="currentColor" stroke="none" /></Svg>;
+}
+
+export function PauseIcon(props: IconProps) {
+  return <Svg {...props}><path d="M7 4.5h3v15H7ZM14 4.5h3v15h-3Z" fill="currentColor" stroke="none" /></Svg>;
+}
+
+export function RestartIcon(props: IconProps) {
+  return <Svg {...props}><path d="M3 11a9 9 0 1 1 2.6 6.4" /><path d="M3 16v-5h5" /></Svg>;
+}
+
+/** "Save as": used for both the PDF and CSV export buttons. */
+export function SaveIcon(props: IconProps) {
+  return <Svg {...props}><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" /><path d="M17 21v-8H7v8M7 3v5h8" /></Svg>;
+}
+
+/** Marks a button as opening a dropdown menu. */
+export function ChevronDownIcon(props: IconProps) {
+  return <Svg {...props}><path d="M6 9l6 6 6-6" /></Svg>;
+}

@@ -92,7 +92,11 @@ export function SettingsView() {
       </Section>
 
       <div className="row">
-        <span className="muted small">{t("settings.version", { app: reference.app_version, protocol: reference.protocol_version })}</span>
+        <span className="muted small">
+          {t("settings.version", { app: reference.app_version, protocol: reference.protocol_version })}
+          {" · "}
+          {t("settings.madeBy")} <a href="https://casiri.org" target="_blank" rel="noreferrer">casiri.org</a>
+        </span>
         <span className="grow" />
         {saved && <span className="small">{t("settings.saved")}</span>}
         <button id="s-save" className="primary" disabled={!dirty} onClick={() => void save(draft).then(setSaved)}>{t("common.save")}</button>

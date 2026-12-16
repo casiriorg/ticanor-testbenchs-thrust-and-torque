@@ -27,7 +27,9 @@ h2 { font-size: 18px; margin: 0 0 10px; }
 h3 { font-size: 12px; margin: 0; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 600; }
 h4 { font-size: 13px; margin: 0 0 6px; }
 p { margin: 6px 0; }
+a { color: var(--accent); }
 .muted { color: var(--muted); }
+.muted a { color: inherit; text-decoration: underline; }
 .small { font-size: 12.5px; }
 .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .grow { flex: 1; min-width: 0; }
@@ -39,6 +41,9 @@ em.warn, .warn { color: var(--warn); }
 button, select, input, textarea { font: inherit; color: inherit; }
 button { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--accent); }
+/* Explicit size (not just the <svg width="1em"> attribute): as a flex item (e.g. directly
+   inside .icon-btn, which is display: inline-flex) a bare attribute can resolve to a 0 width. */
+button svg { vertical-align: -0.125em; width: 1em; height: 1em; flex: none; }
 button:disabled { opacity: .45; cursor: not-allowed; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 button.danger { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 600; }
@@ -65,7 +70,10 @@ main { flex: 1; overflow: auto; padding: 14px 16px 24px; }
 .chip.conn-lost { border-color: var(--danger); color: var(--danger); }
 .chip.conn-searching, .chip.conn-connecting { border-color: var(--warn); }
 .chip.rec { border-color: var(--danger); color: var(--danger-weak); font-variant-numeric: tabular-nums; }
-.state { font-weight: 700; letter-spacing: .06em; padding: 5px 14px; border-radius: 6px; border: 2px solid var(--line); }
+/* Height matches .estop's (line-height + its padding + its border) so the two sit level
+   next to each other in the bar's last group. */
+.state { font-weight: 700; letter-spacing: .06em; padding: 0 14px; border-radius: 6px; border: 2px solid var(--line);
+  height: 48px; display: inline-flex; align-items: center; }
 .state-disarmed { border-color: var(--ok); color: var(--ok); }
 .state-armed { background: var(--danger); border-color: var(--danger); color: #fff; }
 .state-e_stop, .state-failsafe { background: var(--warn); border-color: var(--warn); color: #1a1200; }
@@ -141,6 +149,11 @@ main { flex: 1; overflow: auto; padding: 14px 16px 24px; }
 .spectrum-modes { margin-bottom: 6px; }
 .spectrum-modes button { display: inline-flex; padding: 4px 7px; color: var(--muted); }
 .spectrum-modes button.active { color: var(--accent); border-color: var(--accent); }
+.spectrum-modes-sep { width: 1px; align-self: stretch; background: var(--line); margin: 2px 2px; }
+.spectrum-row { align-items: stretch; flex-wrap: nowrap; }
+.spectrum-row > .chart-wrap { flex: 1; min-width: 0; }
+.chart.spectrum-side { flex: none; width: 72px; padding: 0; }
+.chart.spectrum-side canvas { display: block; }
 .u-legend { font-size: 12px; color: var(--muted); }
 .slider { display: grid; gap: 4px; }
 .profile-row { align-items: end; }
@@ -194,10 +207,12 @@ th { color: var(--muted); font-weight: 500; font-size: 12px; }
 @media (max-width: 900px) { .library { grid-template-columns: minmax(0, 1fr); } }
 .library-list { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: grid; gap: 8px; }
 .library-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 70vh; overflow: auto; }
-.library-list li { display: flex; gap: 6px; align-items: flex-start; border-radius: 6px; padding: 2px 4px; }
+.library-list li { display: flex; gap: 6px; align-items: center; border-radius: 6px; padding: 2px 4px; }
 .library-list li.selected { background: var(--panel-2); outline: 1px solid var(--accent); }
 .library-list .item { background: none; border: 0; text-align: left; display: grid; gap: 1px; padding: 5px 4px; flex: 1; min-width: 0; }
 .library-list .item span { font-size: 12px; color: var(--muted); }
+.library-list .item-title { display: flex; align-items: center; gap: 6px; }
+.speed-select { width: auto; flex: none; }
 .library-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
 
 .curve-chart { position: relative; }

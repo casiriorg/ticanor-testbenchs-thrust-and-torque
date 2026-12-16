@@ -161,7 +161,7 @@
   "live": {
     "tare": "Tare",
     "taring": "Taring…",
-    "powerChip": "Detected chip: {{chip}}",
+    "detectedChip": "Detected chip: {{chip}}",
     "window": "Window",
     "smoothing": "Smoothing",
     "mains": "Mains filter",
@@ -177,7 +177,10 @@
     "cellMax": "Cell max",
     "spectrumView": "Spectrum view",
     "spectrumLine": "Line (amplitude vs frequency)",
-    "spectrumHeatmap": "Heatmap (frequency over time)"
+    "spectrumHeatmap": "Heatmap (frequency over time)",
+    "heatmapColors": "Heatmap colours",
+    "heatmapSequential": "Blue scale",
+    "heatmapSpectral": "Green-yellow-red scale"
   },
   "rec": {
     "title": "Recording",
@@ -419,7 +422,8 @@
     "calibration": "Calibration defaults",
     "captureSeconds": "Capture time (s)",
     "saved": "Settings saved.",
-    "version": "Application {{app}} · protocol {{protocol}}"
+    "version": "Application {{app}} · protocol {{protocol}}",
+    "madeBy": "Made by"
   },
   "alarm": {
     "estop": "Emergency stop pressed. Clear it to arm again.",

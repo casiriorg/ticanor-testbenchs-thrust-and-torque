@@ -187,9 +187,9 @@ module.exports = (h) => {
     ['*session.json*', 'Identificador, inicio, duración, estado (completa o recuperada), número de filas, descriptores de canal con la calibración vigente, coeficientes de diafonía y si se aplicó su corrección, modo de acelerador, gravedad usada, versión de la aplicación, el perfil ejecutado completo y los eventos (taras, verificaciones de un punto, paros con su causa, alarmas, inicio de cada segmento y ventanas de medición).'],
     ['*setup.json*', 'Montaje del ensayo: motor (marca, modelo, KV, estator, polos, masa, tipo, estado), hélice (marca, modelo, diámetro, paso, palas, material, sentido), ESC, batería y condiciones (operador, temperatura, altitud, notas).'],
   ], [1800, 7560]);
-  h.H2('Estructura del repositorio y cambios hasta la versión 1.3.3', 'repositorio');
+  h.H2('Estructura del repositorio y cambios hasta la versión 1.3.4', 'repositorio');
   h.P('El repositorio [@repo] se organiza en *firmware/* (firmware y su compilación para PC usada en pruebas), *app/* (núcleo, capa Tauri e interfaz), *analysis/* (paquete y cuadernos de Python), *hardware/* (modelo CAD y piezas imprimibles) y *docs/* (protocolo, arquitectura, seguridad, calibración, hardware, listado de elementos, ensamblaje, gestión de cables, este manual, especificaciones pendientes y registro de cambios). La Tabla {tab:cambios} resume los cambios desde la base inicial; el detalle de cada uno está en *docs/changelog/*.');
-  h.Tab('cambios', 'Cambios hasta la versión 1.3.3 (docs/changelog)', ['Versión', 'Cambio', 'Descripción'], [
+  h.Tab('cambios', 'Cambios hasta la versión 1.3.4 (docs/changelog)', ['Versión', 'Cambio', 'Descripción'], [
     ['0.1.0', 'Vista «Monitor» y límites', 'Renombre de la vista en vivo; líneas de referencia del límite de seguridad y del máximo de la celda en lecturas y gráficas.'],
     ['0.1.0', 'Exportación y espectrograma', 'Gráficas en PNG, JPEG y BMP; mapa de calor tiempo frecuencia; informe PDF y CSV por grabación; CSV de varias grabaciones.'],
     ['0.1.0', 'Publicación', 'Nombre Ticanor Testbench, licencia MIT, auditoría de licencias de terceros, instaladores de Windows e integración continua.'],
@@ -204,5 +204,9 @@ module.exports = (h) => {
     ['1.3.2', 'Interfaz y calibración', 'Se retira «Usar simulador»; la corriente del PM03D ya no se calibra en campo y una lectura negativa se recorta a cero; primera versión de la calibración de ESC guiada en «Dispositivo»; guardado en la EEPROM visible junto a la tabla de celdas de carga.'],
     ['1.3.3', 'Corrección de tensión y corriente', 'Corregida una identificación errónea del INA228 como INA226 que daba una escala equivocada; la escala nominal del canal se calcula ahora a partir del chip real detectado; se retira el recorte de una corriente negativa a cero.'],
     ['1.3.3', 'Tara de corriente', 'El canal de corriente puede tararse igual que los de empuje y torque, para excluir el consumo de otro equipo que comparta la alimentación.'],
+    ['1.3.4', 'Acelerómetro GY-91', 'El GY-91 (MPU9250 o MPU9255) se admite como alternativa intercambiable al MPU6050 en cualquiera de los dos conectores, identificado automáticamente por el firmware; es la única forma de superar el techo de ancho de banda de aproximadamente 260 Hz del MPU6050. Su magnetómetro no se usa.'],
+    ['1.3.4', 'Espectro en vivo', 'El panel lateral de espectro muestra la frecuencia bajo el cursor al pasar el mouse por la gráfica; nueva paleta de color alternativa para el mapa de calor tiempo-frecuencia.'],
+    ['1.3.4', 'Vista «Grabaciones»', 'La casilla de cada grabación queda centrada verticalmente en su tarjeta; una miniatura del perfil de prueba ejecutado aparece junto al título cuando lo hubo; los botones de reproducir y reiniciar pasan a íconos junto al tiempo de reproducción; los botones de exportación muestran íconos.'],
+    ['1.3.4', 'Interfaz', 'Nuevo ícono e imagen de marca de la aplicación; el indicador de armado/desarmado se desplaza junto al botón «PARO»; crédito «Hecho por casiri.org» en «Ajustes».'],
   ], [1000, 2400, 5960]);
 };

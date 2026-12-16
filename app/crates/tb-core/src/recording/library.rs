@@ -13,6 +13,7 @@ use super::recorder::{
 use super::setup::TestSetup;
 use crate::analysis::Series;
 use crate::error::{Error, Result};
+use crate::profile::Profile;
 
 /// One row of the recordings list.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -27,6 +28,11 @@ pub struct RecordingSummary {
     pub propeller: String,
     pub notes: String,
     pub event_count: usize,
+    /// The throttle test profile run during this recording, if any: cheap to carry here,
+    /// `read_meta` already parses it from `session.json` for every listed recording. Lets
+    /// the library list show a small preview of its shape without loading the full
+    /// recording (the channel data, which this summary deliberately leaves out).
+    pub profile: Option<Profile>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -124,6 +130,7 @@ pub fn list_recordings(root: &Path, active_id: Option<&str>) -> Vec<RecordingSum
                 propeller: setup.propeller_label(),
                 notes: setup.test.notes.clone(),
                 event_count: meta.events.len(),
+                profile: meta.profile.clone(),
             })
         })
         .collect();

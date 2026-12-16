@@ -3,8 +3,9 @@ import { useTranslation } from "react-i18next";
 
 import { CurveChart, SERIES_COLORS, type Curve } from "../components/CurveChart";
 import { Section, SelectField } from "../components/Fields";
-import { CurveIcon, EventsIcon, RecordingsIcon, SpectrumIcon, StatsIcon } from "../components/Icons";
+import { ChevronDownIcon, CurveIcon, EventsIcon, PauseIcon, PlayIcon, RecordingsIcon, RestartIcon, SaveIcon, SpectrumIcon, StatsIcon } from "../components/Icons";
 import { LineChart } from "../components/LineChart";
+import { ProfileSparkline } from "../components/ProfileSparkline";
 import { SpectrumPanel } from "../components/SpectrumPanel";
 import { api, errorMessage } from "../services/backend";
 import type { ChannelSeries, CurvePoint, RecordingData, RecordingSummary, Stats } from "../services/types";
@@ -13,6 +14,10 @@ import { buildRecordingPdf, type ChartImage } from "../utils/pdf";
 import { channelDisplay, formatDuration, prettyChannelName } from "../utils/units";
 
 const CHANNEL_COLORS: Record<string, string> = { thrust: "#3cb8c6", torque: "#f58518", throttle: "#b279a2" };
+/** Sensor type codes for the MPU6050/MPU9250/MPU9255 acceleration axes (`sensor_catalog` in defaults.json). */
+const ACCEL_SENSOR_TYPES = new Set([16, 17, 18]);
+/** Vibration orders of particular interest, shaded on the accelerometer spectrum's side panel. */
+const VIBRATION_BAND_HZ: [number, number] = [100, 800];
 
 interface Loaded {
   data: RecordingData;
@@ -56,7 +61,7 @@ function SaveCsvMenu({ busy, onPlain, onTyto }: { busy: boolean; onPlain: () => 
   return (
     <div className="dropdown" ref={root}>
       <button id="export-csv" type="button" aria-expanded={open} disabled={busy} onClick={() => setOpen((o) => !o)}>
-        {busy ? t("lib.exporting") : t("lib.exportCsv")}
+        <SaveIcon /> {busy ? t("lib.exporting") : t("lib.exportCsv")} <ChevronDownIcon />
       </button>
       {open && (
         <div className="dropdown-menu" role="menu">
@@ -177,11 +182,17 @@ function Detail({ loaded }: { loaded: Loaded }) {
         icon={<RecordingsIcon />}
       >
         <div className="row tight">
-          <button id="replay-play" onClick={() => { if (cursor >= duration) setCursor(0); setPlaying((p) => !p); }}>{playing ? t("lib.pause") : t("lib.play")}</button>
-          <button onClick={() => { setPlaying(false); setCursor(duration); }}>{t("lib.restart")}</button>
-          <SelectField id="replay-speed" label={t("lib.speed")} value={speed} options={[1, 4, 16].map((s) => ({ value: s, label: `${s}×` }))} onChange={(v) => v && setSpeed(v)} />
           <input className="grow" type="range" min={0} max={duration} step={0.05} value={cursor} onChange={(e) => { setPlaying(false); setCursor(e.target.valueAsNumber); }} aria-label={t("lib.play")} />
           <span className="mono">{formatDuration(cursor)} / {formatDuration(duration)}</span>
+          <select id="replay-speed" className="speed-select" title={t("lib.speed")} aria-label={t("lib.speed")} value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
+            {[1, 4, 16].map((s) => <option key={s} value={s}>{s}×</option>)}
+          </select>
+          <button id="replay-play" className="icon-btn" title={playing ? t("lib.pause") : t("lib.play")} aria-label={playing ? t("lib.pause") : t("lib.play")} onClick={() => { if (cursor >= duration) setCursor(0); setPlaying((p) => !p); }}>
+            {playing ? <PauseIcon /> : <PlayIcon />}
+          </button>
+          <button className="icon-btn" title={t("lib.restart")} aria-label={t("lib.restart")} onClick={() => { setPlaying(false); setCursor(duration); }}>
+            <RestartIcon />
+          </button>
         </div>
         <div className="row tight">
           <SelectField
@@ -192,7 +203,9 @@ function Detail({ loaded }: { loaded: Loaded }) {
             onChange={(v) => v && setTytoVariant(v)}
           />
           <span className="grow" />
-          <button id="export-pdf" disabled={exporting !== null} onClick={() => void exportPdf()}>{exporting === "pdf" ? t("lib.exporting") : t("lib.exportPdf")}</button>
+          <button id="export-pdf" disabled={exporting !== null} onClick={() => void exportPdf()}>
+            <SaveIcon /> {exporting === "pdf" ? t("lib.exporting") : t("lib.exportPdf")}
+          </button>
           <SaveCsvMenu busy={exporting === "csv" || exporting === "tyto"} onPlain={() => void exportCsv()} onTyto={() => void exportTyto()} />
         </div>
         <div ref={chartsRef} style={{ display: "grid", gap: 8 }}>{shownChannels.map((c) => <ReplayChart key={c.key} channel={c} cursor={cursor} recordingId={data.meta.id} />)}</div>
@@ -252,6 +265,7 @@ function Detail({ loaded }: { loaded: Loaded }) {
             unit={spectrumDisplay.unit}
             convert={spectrumDisplay.convert}
             exportName={`${data.meta.id}_${spectrumKey}`}
+            highlightBand={spectrumChannel && ACCEL_SENSOR_TYPES.has(spectrumChannel.sensor_type) ? VIBRATION_BAND_HZ : undefined}
           />
         </Section>
       </div>
@@ -373,7 +387,10 @@ export function RecordingsView() {
             <li key={r.id} className={selected === r.id ? "selected" : ""}>
               <input type="checkbox" aria-label={label(r)} checked={checked.includes(r.id)} onChange={(e) => setChecked((c) => (e.target.checked ? [...c, r.id] : c.filter((id) => id !== r.id)))} />
               <button className="item" onClick={() => setSelected(r.id)}>
-                <strong>{label(r)}</strong>
+                <span className="item-title">
+                  <strong>{label(r)}</strong>
+                  {r.profile && r.profile.segments.length > 0 && <ProfileSparkline segments={r.profile.segments} title={r.profile.name} />}
+                </span>
                 <span>{new Date(r.started_at).toLocaleString()} · {formatDuration(r.duration_s)}{r.state !== "complete" ? ` · ${t(`state.${r.state}`)}` : ""}</span>
                 {r.notes && <span className="muted">{r.notes}</span>}
               </button>

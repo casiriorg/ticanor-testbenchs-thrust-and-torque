@@ -132,8 +132,8 @@ enum class GlobalField : uint8_t {
   RpmPulsesPerRev = 19,    // u32: reflective marks per revolution, 1..20
   RpmMinPeriodUs = 20,     // u32: shortest valid pulse period (debounce)
   IrDiagnosticEnabled = 21,  // u32: 0 or 1, streams the raw A3 level
-  Accel1Enabled = 22,      // u32: 0 or 1, MPU6050 on J5 (0x68)
-  Accel2Enabled = 23,      // u32: 0 or 1, MPU6050 on J6 (0x69)
+  Accel1Enabled = 22,      // u32: 0 or 1, accelerometer on J5 (0x68): MPU6050, or MPU9250/9255 (GY-91)
+  Accel2Enabled = 23,      // u32: 0 or 1, accelerometer on J6 (0x69): MPU6050, or MPU9250/9255 (GY-91)
 };
 
 // Latched emergency stop cause, reported in Status.

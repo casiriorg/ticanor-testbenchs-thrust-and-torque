@@ -12,6 +12,8 @@ import { useEffect, useRef } from "react";
 import { useTheme } from "../utils/theme";
 import { ChartExportBar } from "./ChartExport";
 
+export type HeatmapColors = "sequential" | "spectral";
+
 export interface HeatmapProps {
   /** Column centres, seconds. */
   times: number[];
@@ -25,6 +27,11 @@ export interface HeatmapProps {
   /** Unit of the colour scale (amplitude), shown next to the legend's "max". */
   unit?: string;
   exportName?: string;
+  /** "sequential" (default): one hue, light-to-dark, per the data-viz method (see the
+   * module comment). "spectral": green-yellow-red, the traditional thermal/waterfall
+   * look some users expect; less perceptually uniform than the sequential scale, offered
+   * as an explicit opt-in rather than the default for that reason. */
+  colors?: HeatmapColors;
 }
 
 // The 0.0 stop is the surface the low end recedes into (see the module comment); it is
@@ -39,6 +46,19 @@ const STOPS: [number, string][] = [
   [0.82, "#3987e5"],
   [0.92, "#6da7ec"],
   [1.0, "#cde2fb"],
+];
+
+// Green-yellow-red: not perceptually uniform (a given colour step does not always mean
+// the same change in value), so this is opt-in, not the default (see `colors` above).
+const STOPS_SPECTRAL: [number, string][] = [
+  [0.1, "#0f4d2e"],
+  [0.25, "#1f7a3f"],
+  [0.4, "#4f9e2e"],
+  [0.55, "#a9c62e"],
+  [0.68, "#e4d92e"],
+  [0.8, "#f2a52e"],
+  [0.9, "#ef6a2e"],
+  [1.0, "#e8362e"],
 ];
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -67,7 +87,7 @@ function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-export function Heatmap({ times, freq, matrix, height = 220, xLabel, yLabel, unit, exportName }: HeatmapProps) {
+export function Heatmap({ times, freq, matrix, height = 220, xLabel, yLabel, unit, exportName, colors = "sequential" }: HeatmapProps) {
   const host = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const theme = useTheme();
@@ -88,7 +108,8 @@ export function Heatmap({ times, freq, matrix, height = 220, xLabel, yLabel, uni
       ctx.scale(dpr, dpr);
       const muted = cssVar("--muted") || "#92a4ae";
       const panelHex = cssVar("--panel") || "#15212a";
-      const stopRgb = [[0.0, hexToRgb(panelHex)] as const, ...STOPS.map(([t, hex]) => [t, hexToRgb(hex)] as const)];
+      const activeStops = colors === "spectral" ? STOPS_SPECTRAL : STOPS;
+      const stopRgb = [[0.0, hexToRgb(panelHex)] as const, ...activeStops.map(([t, hex]) => [t, hexToRgb(hex)] as const)];
       const pad = { left: 44, right: 46, top: 6, bottom: 20 };
       const plotW = width - pad.left - pad.right;
       const plotH = height - pad.top - pad.bottom;
@@ -165,7 +186,7 @@ export function Heatmap({ times, freq, matrix, height = 220, xLabel, yLabel, uni
     const observer = new ResizeObserver(draw);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [times, freq, matrix, height, xLabel, yLabel, unit, theme]);
+  }, [times, freq, matrix, height, xLabel, yLabel, unit, colors, theme]);
 
   return (
     <div className="chart-wrap">

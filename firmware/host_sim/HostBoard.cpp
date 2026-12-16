@@ -142,9 +142,18 @@ bool simI2cProbe(uint8_t addr) {
 
 // Simulated MPU6050s at the reference build's two addresses: gravity on Z
 // plus a touch of throttle-linked vibration, enough to give the spectrum
-// analysis something non-trivial to find.
+// analysis something non-trivial to find. Answers WHO_AM_I (0x75) as a real
+// MPU6050 (0x68) so Mpu6050Unit's chip identification resolves the same way
+// it would on the reference hardware, not as an MPU9250/9255 (GY-91).
 bool simMpuRead(uint8_t addr, uint8_t reg, uint8_t* out, uint8_t len) {
-  if ((addr != 0x68 && addr != 0x69) || reg != 0x3B || len != 6) {
+  if (addr != 0x68 && addr != 0x69) {
+    return false;
+  }
+  if (reg == 0x75 && len == 1) {
+    out[0] = 0x68;
+    return true;
+  }
+  if (reg != 0x3B || len != 6) {
     return false;
   }
   g_motor.advance(nowUs64());
