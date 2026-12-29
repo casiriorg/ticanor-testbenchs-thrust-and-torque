@@ -158,6 +158,8 @@ export function SettingsView() {
           <NumberField id="s-rise" label={t("settings.maxRise")} value={Math.round(draft.safety.max_rise_per_s * 1000) / 10} onChange={(v) => v !== null && safety({ max_rise_per_s: v / 100 })} />
           <NumberField id="s-maxthrust" label={t("settings.maxThrust")} info={t("settings.maxThrustInfo")} hint={t("settings.empty")} value={draft.safety.max_thrust_n} onChange={(v) => safety({ max_thrust_n: v })} />
           <NumberField id="s-maxtorque" label={t("settings.maxTorque")} info={t("settings.maxTorqueInfo")} hint={t("settings.empty")} value={draft.safety.max_torque_nm} onChange={(v) => safety({ max_torque_nm: v })} />
+          <NumberField id="s-maxcurrent" label={t("settings.maxCurrent")} info={t("settings.maxCurrentInfo")} hint={t("settings.empty")} value={draft.safety.max_current_a} onChange={(v) => safety({ max_current_a: v })} />
+          <NumberField id="s-minvoltage" label={t("settings.minVoltage")} info={t("settings.minVoltageInfo")} hint={t("settings.empty")} value={draft.safety.min_voltage_v} onChange={(v) => safety({ min_voltage_v: v })} />
           <NumberField id="s-uitimeout" label={t("settings.uiTimeout")} info={t("settings.uiTimeoutInfo")} value={draft.safety.ui_timeout_ms} onChange={(v) => v !== null && safety({ ui_timeout_ms: v })} />
           <NumberField id="s-tare" label={t("settings.tareAge")} info={t("settings.tareAgeInfo")} value={draft.tare_max_age_min} onChange={(v) => v !== null && edit({ tare_max_age_min: v })} />
         </div>

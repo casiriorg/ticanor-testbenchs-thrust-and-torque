@@ -48,6 +48,14 @@ pub struct SafetyLimits {
     /// Cut the throttle when thrust exceeds this (N). `None` disables it.
     pub max_thrust_n: Option<f64>,
     pub max_torque_nm: Option<f64>,
+    /// Cut the throttle when the PM03D current exceeds this (A). `None`
+    /// disables it; set below the firmware's own `CurrentMaxMa` trip
+    /// (Device view) for this layer to act first.
+    pub max_current_a: Option<f64>,
+    /// Cut the throttle when the PM03D voltage drops below this (V). `None`
+    /// disables it; set above the firmware's own `VoltageMinMv` trip (Device
+    /// view) for this layer to act first.
+    pub min_voltage_v: Option<f64>,
     /// Disarm when the window stops reporting for this long while armed.
     pub ui_timeout_ms: u64,
 }

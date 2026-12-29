@@ -273,7 +273,10 @@ export interface AppSettings {
   units: { force: "gf" | "kgf" | "n"; torque: "nm" | "nmm" };
   gravity: number;
   csv: { column_naming: "name" | "id"; include_raw: boolean };
-  safety: { max_throttle: number; max_rise_per_s: number; max_thrust_n: number | null; max_torque_nm: number | null; ui_timeout_ms: number };
+  safety: {
+    max_throttle: number; max_rise_per_s: number; max_thrust_n: number | null; max_torque_nm: number | null;
+    max_current_a: number | null; min_voltage_v: number | null; ui_timeout_ms: number;
+  };
   display: { window_s: number; smoothing_samples: number; mains_filter: "off" | "50" | "60" };
   calibration: { torque_arm_mm: number; force_ratio: number; capture_seconds: number; thrust_points_g: number[]; torque_points_g: number[] };
   tare_max_age_min: number;

@@ -72,6 +72,8 @@
       "max_rise_per_s": 0.5,
       "max_thrust_n": null,
       "max_torque_nm": null,
+      "max_current_a": null,
+      "min_voltage_v": null,
       "ui_timeout_ms": 1500
     },
     "display": { "window_s": 20.0, "smoothing_samples": 1, "mains_filter": "off" },

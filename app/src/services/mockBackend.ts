@@ -15,7 +15,7 @@ const settings: AppSettings = {
   language: "en", data_dir: null, auto_connect: true, preferred_driver: null,
   units: { force: "gf", torque: "nm" }, gravity: 9.80665,
   csv: { column_naming: "name", include_raw: true },
-  safety: { max_throttle: 0.6, max_rise_per_s: 0.5, max_thrust_n: 12, max_torque_nm: 0.6, ui_timeout_ms: 1500 },
+  safety: { max_throttle: 0.6, max_rise_per_s: 0.5, max_thrust_n: 12, max_torque_nm: 0.6, max_current_a: 25, min_voltage_v: 18, ui_timeout_ms: 1500 },
   display: { window_s: 20, smoothing_samples: 1, mains_filter: "off" },
   calibration: { torque_arm_mm: 30.2, force_ratio: 1, capture_seconds: 3, thrust_points_g: [0, 500, 1000, 2000, 3000], torque_points_g: [0, 100, 200, 500] },
   tare_max_age_min: 10, channel_names: {}, channel_load_cell: { "1": { profile_id: "bar", capacity_kg: 10 }, "2": { profile_id: "bar", capacity_kg: 10 } },
@@ -41,7 +41,7 @@ const reference: Reference = {
     esc_protocol: ["PWM", "OneShot125", "DShot150", "DShot300", "DShot600"],
     battery_chemistry: ["LiPo", "Li-ion", "LiHV", "bench supply"], battery_cells: [3, 4, 6, 8, 12, 14],
   },
-  default_settings: settings, data_dir: "Documents/ThrustBench (browser mock)", app_version: "1.3.4-mock", protocol_version: 2,
+  default_settings: settings, data_dir: "Documents/ThrustBench (browser mock)", app_version: "1.3.5-mock", protocol_version: 2,
 };
 
 function channel(id: number, sensor_type: number, unit: number, scale: number, name: string): ChannelDescriptor {
@@ -89,7 +89,7 @@ function alarm(level_: Alarm["level"], code: string, message: string) {
 function snapshot(): BenchSnapshot {
   return {
     connection: connected ? { state: "connected", port: "simulator" } : { state: "searching" },
-    simulated: connected, device: connected ? { protocol_version: 2, firmware: "1.3.4", uid: globals.device_uid, channel_count: channels.length, capabilities: 1 | 4, defaults_loaded: false } : null,
+    simulated: connected, device: connected ? { protocol_version: 2, firmware: "1.3.5", uid: globals.device_uid, channel_count: channels.length, capabilities: 1 | 4, defaults_loaded: false } : null,
     channels: connected ? channels : [],
     status: connected ? {
       actuator, streaming: true, config_dirty: false, defaults_loaded: false, tx_overflow: false,

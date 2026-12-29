@@ -645,6 +645,8 @@ impl Bench {
                                 let (code, text) = match trip {
                                     Trip::ThrustLimit { value, limit } => ("thrust_limit", format!("Thrust {value:.1} N exceeded the limit of {limit:.1} N. Throttle cut and disarmed.")),
                                     Trip::TorqueLimit { value, limit } => ("torque_limit", format!("Torque {value:.3} N·m exceeded the limit of {limit:.3} N·m. Throttle cut and disarmed.")),
+                                    Trip::CurrentLimit { value, limit } => ("current_limit", format!("Current {value:.1} A exceeded the limit of {limit:.1} A. Throttle cut and disarmed.")),
+                                    Trip::VoltageLimit { value, limit } => ("voltage_limit", format!("Voltage {value:.2} V dropped below the limit of {limit:.2} V. Throttle cut and disarmed.")),
                                     Trip::UiSilent => unreachable!("not produced by check_sample"),
                                 };
                                 alarms.push(inner.alarm(AlarmLevel::Critical, code, text));

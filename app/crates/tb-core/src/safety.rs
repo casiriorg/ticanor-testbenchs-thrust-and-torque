@@ -33,6 +33,8 @@ pub struct ArmPreconditions {
 pub enum Trip {
     ThrustLimit { value: f64, limit: f64 },
     TorqueLimit { value: f64, limit: f64 },
+    CurrentLimit { value: f64, limit: f64 },
+    VoltageLimit { value: f64, limit: f64 },
     /// The window stopped reporting while armed (frozen or closed UI).
     UiSilent,
 }
@@ -171,6 +173,16 @@ impl SafetySupervisor {
                 .max_torque_nm
                 .filter(|limit| value.abs() > *limit)
                 .map(|limit| Trip::TorqueLimit { value, limit }),
+            sensor::CURRENT => self
+                .limits
+                .max_current_a
+                .filter(|limit| value.abs() > *limit)
+                .map(|limit| Trip::CurrentLimit { value, limit }),
+            sensor::VOLTAGE => self
+                .limits
+                .min_voltage_v
+                .filter(|limit| value < *limit)
+                .map(|limit| Trip::VoltageLimit { value, limit }),
             _ => None,
         }
     }
@@ -181,7 +193,15 @@ mod tests {
     use super::*;
 
     fn limits() -> SafetyLimits {
-        SafetyLimits { max_throttle: 0.6, max_rise_per_s: 0.5, max_thrust_n: Some(40.0), max_torque_nm: None, ui_timeout_ms: 1500 }
+        SafetyLimits {
+            max_throttle: 0.6,
+            max_rise_per_s: 0.5,
+            max_thrust_n: Some(40.0),
+            max_torque_nm: None,
+            max_current_a: Some(30.0),
+            min_voltage_v: Some(19.0),
+            ui_timeout_ms: 1500,
+        }
     }
 
     fn ready() -> ArmPreconditions {
@@ -238,5 +258,9 @@ mod tests {
         assert!(s.check_sample(sensor::LOAD_CELL_THRUST, 39.0).is_none());
         assert!(matches!(s.check_sample(sensor::LOAD_CELL_THRUST, -41.0), Some(Trip::ThrustLimit { .. })));
         assert!(s.check_sample(sensor::LOAD_CELL_TORQUE, 99.0).is_none()); // no torque limit set
+        assert!(s.check_sample(sensor::CURRENT, 29.0).is_none());
+        assert!(matches!(s.check_sample(sensor::CURRENT, -31.0), Some(Trip::CurrentLimit { .. })));
+        assert!(s.check_sample(sensor::VOLTAGE, 19.5).is_none());
+        assert!(matches!(s.check_sample(sensor::VOLTAGE, 18.5), Some(Trip::VoltageLimit { .. })));
     }
 }

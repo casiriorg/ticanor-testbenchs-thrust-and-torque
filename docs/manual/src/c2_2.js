@@ -21,7 +21,7 @@ module.exports = (h) => {
     ['Paro físico', 'Hongo de 22 mm con dos contactos NC, uno en serie con la señal de cada ESC ({sec:paro-fisico})'],
     ['Alimentación del motor', 'Batería LiPo de hasta 6S (límite del PM03D), con corte físico y fusible'],
     ['Material de piezas impresas', 'ASA (acrilonitrilo estireno acrilato)'],
-    ['Software de PC', 'Ticanor Testbench v1.3.2 (Tauri 2, Rust, React) para Windows; compatible con Linux'],
+    ['Software de PC', 'Ticanor Testbench v1.3.5 (Tauri 2, Rust, React) para Windows; compatible con Linux'],
     ['Análisis fuera de línea', 'Paquete de Python *thrustbench_analysis* y cuadernos Jupyter'],
   ], [3000, 6360]);
   h.H2('Cadena de medición y resolución', 'cadena-medicion');
@@ -187,9 +187,9 @@ module.exports = (h) => {
     ['*session.json*', 'Identificador, inicio, duración, estado (completa o recuperada), número de filas, descriptores de canal con la calibración vigente, coeficientes de diafonía y si se aplicó su corrección, modo de acelerador, gravedad usada, versión de la aplicación, el perfil ejecutado completo y los eventos (taras, verificaciones de un punto, paros con su causa, alarmas, inicio de cada segmento y ventanas de medición).'],
     ['*setup.json*', 'Montaje del ensayo: motor (marca, modelo, KV, estator, polos, masa, tipo, estado), hélice (marca, modelo, diámetro, paso, palas, material, sentido), ESC, batería y condiciones (operador, temperatura, altitud, notas).'],
   ], [1800, 7560]);
-  h.H2('Estructura del repositorio y cambios hasta la versión 1.3.4', 'repositorio');
+  h.H2('Estructura del repositorio y cambios hasta la versión 1.3.5', 'repositorio');
   h.P('El repositorio [@repo] se organiza en *firmware/* (firmware y su compilación para PC usada en pruebas), *app/* (núcleo, capa Tauri e interfaz), *analysis/* (paquete y cuadernos de Python), *hardware/* (modelo CAD y piezas imprimibles) y *docs/* (protocolo, arquitectura, seguridad, calibración, hardware, listado de elementos, ensamblaje, gestión de cables, este manual, especificaciones pendientes y registro de cambios). La Tabla {tab:cambios} resume los cambios desde la base inicial; el detalle de cada uno está en *docs/changelog/*.');
-  h.Tab('cambios', 'Cambios hasta la versión 1.3.4 (docs/changelog)', ['Versión', 'Cambio', 'Descripción'], [
+  h.Tab('cambios', 'Cambios hasta la versión 1.3.5 (docs/changelog)', ['Versión', 'Cambio', 'Descripción'], [
     ['0.1.0', 'Vista «Monitor» y límites', 'Renombre de la vista en vivo; líneas de referencia del límite de seguridad y del máximo de la celda en lecturas y gráficas.'],
     ['0.1.0', 'Exportación y espectrograma', 'Gráficas en PNG, JPEG y BMP; mapa de calor tiempo frecuencia; informe PDF y CSV por grabación; CSV de varias grabaciones.'],
     ['0.1.0', 'Publicación', 'Nombre Ticanor Testbench, licencia MIT, auditoría de licencias de terceros, instaladores de Windows e integración continua.'],
@@ -208,5 +208,11 @@ module.exports = (h) => {
     ['1.3.4', 'Espectro en vivo', 'El panel lateral de espectro muestra la frecuencia bajo el cursor al pasar el mouse por la gráfica; nueva paleta de color alternativa para el mapa de calor tiempo-frecuencia.'],
     ['1.3.4', 'Vista «Grabaciones»', 'La casilla de cada grabación queda centrada verticalmente en su tarjeta; una miniatura del perfil de prueba ejecutado aparece junto al título cuando lo hubo; los botones de reproducir y reiniciar pasan a íconos junto al tiempo de reproducción; los botones de exportación muestran íconos.'],
     ['1.3.4', 'Interfaz', 'Nuevo ícono e imagen de marca de la aplicación; el indicador de armado/desarmado se desplaza junto al botón «PARO»; crédito «Hecho por casiri.org» en «Ajustes».'],
+    ['1.3.5', 'Acelerador y perfiles', 'El botón de armado se desplaza junto al título del panel; el botón de reinicio del acelerador pasa a ícono con advertencia y tooltip; «Perfil de prueba» se separa en su propio subpanel con el botón de ejecutar junto al título; la calibración de ESC siempre alcanza el 100 % real y se integra en la sección «Calibración»; el editor de perfiles gana colores e íconos por tipo de segmento y arrastrar para reordenar.'],
+    ['1.3.5', 'Indicador de batería', 'La tarjeta de tensión estima el porcentaje de carga restante a partir de la química y el número de celdas, elegibles en menús desplegables sincronizados con el formulario de montaje del ensayo; se pone en rojo con carga baja.'],
+    ['1.3.5', 'Espectro y grabaciones', 'Alternar entre gráfica continua y espectro en cada canal de «Monitor»; la etiqueta de frecuencia del panel lateral ya no cubre la curva; colores propios para tensión, corriente y acelerómetros; eliminar una grabación desde la biblioteca.'],
+    ['1.3.5', 'Internacionalización', 'La leyenda de las gráficas de «Monitor» usaba el nombre crudo del canal en vez de su traducción; las fechas y horas usaban el idioma del sistema operativo en vez del idioma elegido en la aplicación; corregidas ambas.'],
+    ['1.3.5', 'Seguridad', 'El núcleo en PC gana sus propios límites, opcionales, de corriente y de tensión mínima, junto a los ya existentes de empuje y torque, redundantes con los del firmware.'],
+    ['1.3.5', 'Documentación', 'Revisión de la documentación y de la traducción; capturas de pantalla de toda la aplicación renovadas; manual recompilado en esta edición.'],
   ], [1000, 2400, 5960]);
 };

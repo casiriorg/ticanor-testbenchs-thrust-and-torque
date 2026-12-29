@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/casiriorg/ticanor-testbenchs-thrust-and-torque/actions/workflows/ci.yml/badge.svg)](https://github.com/casiriorg/ticanor-testbenchs-thrust-and-torque/actions/workflows/ci.yml)
 [![Status: hardware validation pending](https://img.shields.io/badge/status-hardware%20validation%20pending-orange)](#1-status)
-[![Version 1.3.4](https://img.shields.io/badge/version-1.3.4-blue)](docs/changelog)
+[![Version 1.3.5](https://img.shields.io/badge/version-1.3.5-blue)](docs/changelog)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [![Rust](https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white)](app/crates/tb-core)
@@ -14,8 +14,7 @@
 Test bench for drone motors and propellers: an Arduino Nano firmware that reads two load cells (thrust and torque),
 an accelerometer, an infrared RPM sensor and a PM03D power module (voltage and current), and drives one or two ESCs;
 and a desktop application that shows, records, replays, compares and exports the data, and runs eased throttle test
-profiles. Version 1.3.4: application and firmware share this number. The manual is still at 1.3.2, pending a
-rebuild (see `docs/manual/ERRATA.md`).
+profiles. Version 1.3.5: application, firmware and manual share this number.
 
 ## Index
 

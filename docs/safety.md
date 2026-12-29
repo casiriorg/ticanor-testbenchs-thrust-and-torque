@@ -63,8 +63,8 @@ Each layer works without the ones above it.
 
 - The **STOP** button is always visible, never disabled, never asks for confirmation, and stays above every dialog.
   The space bar does the same (Ctrl+Space while typing in a field).
-- **Arming** always goes through a dialog whose confirmation box starts unticked. It shows the active limits
-  (throttle, rise, current, voltage) and warns about an old tare or uncalibrated cells.
+- **Arming** always goes through a dialog whose confirmation box starts unticked. It shows the active throttle
+  ceiling and rise limit, and warns about an old tare or uncalibrated cells.
 - The throttle slider returns to zero whenever the output is not armed, and is locked while a profile runs.
 - The actuator state is a large coloured label; red is used only for "armed" and the stop button.
 - The throttle mode must be chosen after each first connection, before anything can be armed.
