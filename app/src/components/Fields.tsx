@@ -14,6 +14,11 @@ interface BaseProps {
   info?: string;
 }
 
+/** Vertical bar between two pieces of inline status text, in place of a plain "·". */
+export function Sep() {
+  return <span className="sep" aria-hidden="true" />;
+}
+
 function Label({ label, info }: { label: string; info?: string }) {
   return (
     <span className="field-label">

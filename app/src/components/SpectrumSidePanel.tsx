@@ -123,7 +123,20 @@ export function SpectrumSidePanel({ freq, amplitude, height = 190, color, band }
         const textWidth = ctx.measureText(label).width;
         const boxW = textWidth + 6;
         const boxH = 13;
-        const boxX = Math.min(Math.max(pad.left, width / 2 - boxW / 2), width - pad.right - boxW);
+        // Put the label on whichever side the curve is NOT on at this height, instead of
+        // always centering it (which used to sit right on top of the curve whenever its
+        // amplitude there was near the middle of the plot).
+        let hi = freq.findIndex((f) => f >= hoverFreq);
+        if (hi <= 0) hi = 1;
+        if (hi >= freq.length) hi = freq.length - 1;
+        const lo = hi - 1;
+        const span = freq[hi] - freq[lo];
+        const frac = span > 0 ? (hoverFreq - freq[lo]) / span : 0;
+        const ampAtHover = amplitude[lo] + (amplitude[hi] - amplitude[lo]) * frac;
+        const curveX = pad.left + (ampAtHover / max) * plotW;
+        const leftX = pad.left;
+        const rightX = width - pad.right - boxW;
+        const boxX = Math.max(leftX, Math.min(curveX < pad.left + plotW / 2 ? rightX : leftX, rightX));
         const boxY = Math.min(Math.max(pad.top, y - boxH / 2), pad.top + plotH - boxH);
         ctx.fillStyle = panelHex;
         ctx.strokeStyle = accent;

@@ -82,6 +82,14 @@ export function VerifyPointIcon(props: IconProps) {
   return <Svg {...props}><circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.5 2.5L16 9.5" /></Svg>;
 }
 
+export function EditIcon(props: IconProps) {
+  return <Svg {...props}><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3Z" /><path d="M14 6l4 4" /></Svg>;
+}
+
+export function TrashIcon(props: IconProps) {
+  return <Svg {...props}><path d="M4 7h16M9 7V4h6v3" /><path d="M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13" /><path d="M10 11v6M14 11v6" /></Svg>;
+}
+
 export function PlayIcon(props: IconProps) {
   return <Svg {...props}><path d="M7 4.5v15l13-7.5Z" fill="currentColor" stroke="none" /></Svg>;
 }
@@ -102,4 +110,43 @@ export function SaveIcon(props: IconProps) {
 /** Marks a button as opening a dropdown menu. */
 export function ChevronDownIcon(props: IconProps) {
   return <Svg {...props}><path d="M6 9l6 6 6-6" /></Svg>;
+}
+
+/** Marks a title as a link to another screen. */
+export function ChevronRightIcon(props: IconProps) {
+  return <Svg {...props}><path d="M9 6l6 6-6 6" /></Svg>;
+}
+
+/** A profile "transition" segment: an eased (S-curve) move to a target. */
+export function TransitionIcon(props: IconProps) {
+  return <Svg {...props}><path d="M4 18c4 0 4-12 8-12s4 12 8 12" /></Svg>;
+}
+
+/** A profile "level" segment: holds the current value for a duration. */
+export function LevelIcon(props: IconProps) {
+  return <Svg {...props}><path d="M4 9v6M20 9v6M4 12h16" /></Svg>;
+}
+
+/** A profile "ramp" segment: a straight, constant-slope move to a target. */
+export function RampIcon(props: IconProps) {
+  return <Svg {...props}><path d="M4 18L17 6" /><path d="M12 6h5v5" /></Svg>;
+}
+
+/** Creates something new (a profile, an entry...). */
+export function PlusIcon(props: IconProps) {
+  return <Svg {...props}><path d="M12 5v14M5 12h14" /></Svg>;
+}
+
+/** A six-dot drag handle, for reordering a list by dragging a row. */
+export function GripIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="9" cy="6" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="9" cy="12" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="9" cy="18" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="6" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="12" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="18" r="1.2" fill="currentColor" stroke="none" />
+    </Svg>
+  );
 }

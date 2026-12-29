@@ -380,15 +380,12 @@ export function DeviceView() {
           </div>
         )}
       </Section>
-      <Section title={t("device.calibration")} info={t("device.calibrationInfo")} icon={<CalibrationIcon />}><Calibration channels={snapshot.channels} /></Section>
-      {board.values && (
-        <>
-          <Section title={t("device.output")} info={t("device.outputInfo")} icon={<SettingsIcon />}>
-            <BoardFieldsGrid fields={OUTPUT_FIELDS} values={board.values} armed={board.armed} write={board.write} />
-          </Section>
-          <Section title={t("device.escCal.section")} info={t("device.escCal.sectionInfo")} icon={<CalibrationIcon />}>
-            <div className="row">
-              <span className="grow" />
+      <Section title={t("device.calibration")} info={t("device.calibrationInfo")} icon={<CalibrationIcon />}>
+        <Calibration channels={snapshot.channels} />
+        {board.values && (
+          <div className="panel-sub">
+            <div className="panel-sub-head">
+              <h4>{t("device.escCal.section")}<InfoTip text={t("device.escCal.sectionInfo")} /></h4>
               <button
                 disabled={!canCalibrateEsc}
                 title={!canCalibrateEsc ? (snapshot.driver !== "nano_pwm" ? t("device.escCal.needDriver") : t("device.escCal.needDisarmed")) : undefined}
@@ -397,6 +394,13 @@ export function DeviceView() {
                 {t("device.escCal.start")}…
               </button>
             </div>
+          </div>
+        )}
+      </Section>
+      {board.values && (
+        <>
+          <Section title={t("device.output")} info={t("device.outputInfo")} icon={<SettingsIcon />}>
+            <BoardFieldsGrid fields={OUTPUT_FIELDS} values={board.values} armed={board.armed} write={board.write} />
           </Section>
           <Section title={t("device.safety")} info={t("device.safetyInfo")} icon={<WarningIcon />} danger>
             <BoardFieldsGrid fields={SAFETY_FIELDS} values={board.values} armed={board.armed} write={board.write} />

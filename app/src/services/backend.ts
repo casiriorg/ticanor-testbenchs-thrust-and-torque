@@ -31,6 +31,8 @@ export interface Backend {
   disarm(): Promise<void>;
   setThrottle(fraction: number): Promise<void>;
   setThrottle2(fraction: number): Promise<void>;
+  /** For the guided ESC calibration only: ignores the configured safety ceiling, always 0..1. */
+  setEscCalibrationThrottle(fraction: number): Promise<void>;
   estop(): Promise<void>;
   clearEstop(): Promise<void>;
   uiAlive(): Promise<void>;
@@ -58,6 +60,8 @@ export interface Backend {
   stopRecording(): Promise<SessionMeta>;
   listRecordings(): Promise<RecordingSummary[]>;
   loadRecording(id: string): Promise<RecordingData>;
+  /** Permanently deletes a recording. Rejects the one currently being written. */
+  deleteRecording(id: string): Promise<void>;
 
   computeStats(series: Series): Promise<Stats | null>;
   computeSpectrum(series: Series, segmentLen?: number): Promise<Spectrum>;

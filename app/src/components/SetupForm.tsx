@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { TestSetup } from "../services/types";
+import { useBatteryType } from "../stores/batteryType";
 import { useBench } from "../stores/benchStore";
 import { Dialog } from "./Dialog";
 import { NumberField, SelectField, TextField } from "./Fields";
@@ -38,7 +39,19 @@ function lastSetup(): TestSetup {
 export function SetupForm({ onSubmit, onCancel }: { onSubmit: (setup: TestSetup) => void; onCancel: () => void }) {
   const { t } = useTranslation();
   const options = useBench((s) => s.reference?.setup_options ?? {});
-  const [setup, setSetup] = useState<TestSetup>(lastSetup);
+  const batteryChemistry = useBatteryType((s) => s.chemistry);
+  const setBatteryChemistry = useBatteryType((s) => s.setChemistry);
+  const batteryCells = useBatteryType((s) => s.cells);
+  const setBatteryCells = useBatteryType((s) => s.setCells);
+  // Chemistry and cell count default to whatever the Monitor screen's voltage card is
+  // currently set to (shared via `useBatteryType`), not the rest of the last setup's own
+  // remembered value: they are the two battery fields also picked outside this form, so
+  // they should stay in sync with the card's own defaults rather than a possibly older
+  // value from a past recording.
+  const [setup, setSetup] = useState<TestSetup>(() => {
+    const base = lastSetup();
+    return { ...base, battery: { ...base.battery, chemistry: batteryChemistry, cells: batteryCells } };
+  });
   const edit = <K extends keyof TestSetup>(group: K, patch: Partial<TestSetup[K]>) => setSetup((s) => ({ ...s, [group]: { ...s[group], ...patch } }));
   const choices = (key: string) => (options[key] ?? []).map((v) => ({ value: v as string, label: String(v) }));
   const numbers = (key: string) => (options[key] ?? []).map((v) => ({ value: v as number, label: String(v) }));
@@ -97,8 +110,8 @@ export function SetupForm({ onSubmit, onCancel }: { onSubmit: (setup: TestSetup)
         </fieldset>
         <fieldset>
           <legend>{t("setup.battery")}</legend>
-          <SelectField id="b-chem" label={t("setup.chemistry")} value={setup.battery.chemistry} options={choices("battery_chemistry")} onChange={(v) => edit("battery", { chemistry: v ?? "" })} allowEmpty />
-          <SelectField id="b-cells" label={t("setup.cells")} value={setup.battery.cells} options={numbers("battery_cells")} onChange={(v) => edit("battery", { cells: v })} allowEmpty />
+          <SelectField id="b-chem" label={t("setup.chemistry")} value={setup.battery.chemistry} options={choices("battery_chemistry")} onChange={(v) => { edit("battery", { chemistry: v ?? "" }); setBatteryChemistry(v ?? ""); }} allowEmpty />
+          <SelectField id="b-cells" label={t("setup.cells")} value={setup.battery.cells} options={numbers("battery_cells")} onChange={(v) => { edit("battery", { cells: v }); setBatteryCells(v); }} allowEmpty />
           <NumberField id="b-cap" label={t("setup.capacity")} value={setup.battery.capacity_mah} onChange={(v) => edit("battery", { capacity_mah: v })} />
           <NumberField id="b-volt" label={t("setup.startVoltage")} value={setup.battery.start_voltage} onChange={(v) => edit("battery", { start_voltage: v })} />
         </fieldset>

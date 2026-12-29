@@ -156,6 +156,14 @@ pub fn data_file_path(dir: &Path) -> PathBuf {
     if dir.join(DATA_FILE).exists() { dir.join(DATA_FILE) } else { dir.join(PARTIAL_FILE) }
 }
 
+/// Permanently removes a recording's folder and everything in it. The caller is expected
+/// to have already refused the currently active (in-progress) recording: this function
+/// has no notion of "active", only `recording_dir`'s usual id-to-path safety check.
+pub fn delete_recording(root: &Path, id: &str) -> Result<()> {
+    let dir = recording_dir(root, id)?;
+    fs::remove_dir_all(&dir).map_err(|e| Error::Recording(format!("cannot delete {}: {e}", dir.display())))
+}
+
 /// Loads a whole recording into memory as one series per channel.
 pub fn load_recording(dir: &Path) -> Result<RecordingData> {
     let meta = read_meta(dir)?;
@@ -323,5 +331,17 @@ mod tests {
         recorder.stop(RecordingState::Complete, 0).unwrap();
         assert!(recording_dir(root.path(), "../etc").is_err());
         assert!(recording_dir(root.path(), "missing").is_err());
+    }
+
+    #[test]
+    fn delete_recording_removes_its_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let meta = record(root.path(), ColumnNaming::Name).stop(RecordingState::Complete, 0).unwrap();
+        let dir = recording_dir(root.path(), &meta.id).unwrap();
+        assert!(dir.exists());
+        delete_recording(root.path(), &meta.id).unwrap();
+        assert!(!dir.exists());
+        assert!(list_recordings(root.path(), None).is_empty());
+        assert!(delete_recording(root.path(), &meta.id).is_err()); // already gone
     }
 }

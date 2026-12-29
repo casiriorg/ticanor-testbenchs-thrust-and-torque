@@ -6,6 +6,7 @@ use tb_core::analysis::tyto::{self, TytoVariant};
 use tb_core::recording::recorder::SessionMeta;
 use tb_core::recording::{self, RecordingData, RecordingSummary, TestSetup};
 use tb_core::services::bench::RecordingStatus;
+use tb_core::Error;
 
 use super::CommandResult;
 use crate::state::AppState;
@@ -30,6 +31,17 @@ pub fn list_recordings(state: State<'_, AppState>) -> Vec<RecordingSummary> {
 pub fn load_recording(state: State<'_, AppState>, id: String) -> CommandResult<RecordingData> {
     let dir = recording::recording_dir(&state.bench.data_dir(), &id)?;
     recording::load_recording(&dir)
+}
+
+/// Permanently deletes a recording. Refuses the one currently being written: that check
+/// needs `active_recording_id()`, which only `Bench` knows, so it lives here rather than
+/// in `recording::delete_recording` itself.
+#[tauri::command(async)]
+pub fn delete_recording(state: State<'_, AppState>, id: String) -> CommandResult<()> {
+    if state.bench.active_recording_id().as_deref() == Some(id.as_str()) {
+        return Err(Error::Recording("this recording is still in progress; stop it before deleting".into()));
+    }
+    recording::delete_recording(&state.bench.data_dir(), &id)
 }
 
 /// Copies a recording's CSV to a path the operator chose (the window's "save as").

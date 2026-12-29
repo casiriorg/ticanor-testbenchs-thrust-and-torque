@@ -19,12 +19,14 @@ export function SafetyBar() {
   const run = useBench((s) => s.run);
   const [changingDriver, setChangingDriver] = useState(false);
 
-  // Space bar stops the motor from anywhere, unless the operator is typing.
+  // Space bar or Escape stops the motor from anywhere, unless the operator is typing.
+  // Escape never closes a dialog in this app (see Dialog.tsx), so there is nothing for
+  // it to conflict with; binding it here gives a second, off-hand-friendly stop key.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT");
-      if (e.code === "Space" && (!typing || e.ctrlKey)) {
+      if ((e.code === "Space" || e.code === "Escape") && (!typing || e.ctrlKey)) {
         e.preventDefault();
         void api.estop();
       }

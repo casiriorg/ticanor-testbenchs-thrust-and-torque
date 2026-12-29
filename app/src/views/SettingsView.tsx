@@ -2,12 +2,82 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { NumberField, Section, SelectField } from "../components/Fields";
-import { CalibrationIcon, SettingsIcon, WarningIcon } from "../components/Icons";
+import { CalibrationIcon, CurveIcon, EditIcon, SettingsIcon, TrashIcon, WarningIcon } from "../components/Icons";
+import { blankProfile, ProfileEditor, TEMPLATE_KEY } from "../components/ProfileEditor";
+import { ProfileSparkline } from "../components/ProfileSparkline";
 import { languages } from "../i18n";
 import { api, isDesktop } from "../services/backend";
-import type { AppSettings } from "../services/types";
+import type { AppSettings, Profile } from "../services/types";
 import { useBench } from "../stores/benchStore";
 import { applyTheme, useTheme } from "../utils/theme";
+
+/**
+ * A "Test profiles" section usable with no device connected: lists built-in templates
+ * (read-only, "Edit" opens a copy to save under a new name) and saved profiles (editable,
+ * deletable). This is the only way to prepare a profile ahead of time, since the Monitor's
+ * own `ProfilePanel` only renders once a device is connected.
+ */
+function ProfileLibrarySection() {
+  const { t } = useTranslation();
+  const run = useBench((s) => s.run);
+  const [templates, setTemplates] = useState<Profile[]>([]);
+  const [saved, setSaved] = useState<Profile[]>([]);
+  const [editing, setEditing] = useState<Profile | null>(null);
+
+  const refresh = () => {
+    void api.builtinProfiles().then(setTemplates);
+    void api.listProfiles().then(setSaved);
+  };
+  useEffect(refresh, []);
+
+  const displayName = (p: Profile) => (TEMPLATE_KEY[p.name] ? t(`profile.templates.${TEMPLATE_KEY[p.name]}.name`) : p.name);
+
+  const deleteOne = async (name: string) => {
+    if (!(await api.confirm(t("confirm.deleteProfile", { name })))) return;
+    const ok = await run(() => api.deleteProfile(name).then(() => true));
+    if (ok) refresh();
+  };
+
+  return (
+    <Section title={t("profile.settingsTitle")} icon={<CurveIcon />} info={t("profile.settingsInfo")}>
+      <ul className="profile-library">
+        {templates.map((p) => (
+          <li key={`tpl-${p.name}`}>
+            <ProfileSparkline segments={p.segments} title={displayName(p)} />
+            <span className="grow">{displayName(p)}</span>
+            <span className="muted small">{t("profile.template")}</span>
+            <button type="button" className="icon-btn" title={t("profile.edit")} aria-label={t("profile.edit")} onClick={() => setEditing({ ...p, name: t("profile.copyOf", { name: displayName(p) }) })}>
+              <EditIcon />
+            </button>
+          </li>
+        ))}
+        {saved.map((p) => (
+          <li key={`saved-${p.name}`}>
+            <ProfileSparkline segments={p.segments} title={p.name} />
+            <span className="grow">{p.name}</span>
+            <button type="button" className="icon-btn" title={t("profile.edit")} aria-label={t("profile.edit")} onClick={() => setEditing(p)}>
+              <EditIcon />
+            </button>
+            <button type="button" className="icon-btn warn" title={t("lib.delete")} aria-label={t("lib.delete")} onClick={() => void deleteOne(p.name)}>
+              <TrashIcon />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="row tight">
+        <span className="grow" />
+        <button onClick={() => setEditing(blankProfile(t("profile.newName")))}>{t("profile.new")}</button>
+      </div>
+      {editing && (
+        <ProfileEditor
+          initial={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => { setEditing(null); refresh(); }}
+        />
+      )}
+    </Section>
+  );
+}
 
 /** The "Settings" screen: language, data folder, units, safety ceilings, display and theme. */
 export function SettingsView() {
@@ -56,6 +126,8 @@ export function SettingsView() {
           </div>
         </label>
       </Section>
+
+      <ProfileLibrarySection />
 
       <Section title={t("settings.units")}>
         <div className="form-grid">

@@ -4,24 +4,26 @@ import { useTranslation } from "react-i18next";
 import { api } from "../services/backend";
 import { useBench } from "../stores/benchStore";
 import { Dialog } from "./Dialog";
+import { VerifyPointIcon } from "./Icons";
 
 type Step = "intro" | "max" | "min" | "done";
 
+const STEPS: Step[] = ["intro", "max", "min", "done"];
+
 /**
- * Guided ESC calibration: drives the throttle to the configured maximum and
- * then to zero, the same sequence most ESCs expect to learn their signal
- * range. It arms and commands the throttle through the normal API, so every
- * safety layer (ceiling, rise limit, watchdog, e-stop) stays in force.
+ * Guided ESC calibration: drives the throttle to its true 100 % and then to
+ * zero, the same sequence most ESCs expect to learn their signal range. It
+ * arms and commands the throttle through the normal API, so every other
+ * safety layer (watchdog, e-stop, driver link) stays in force; only the
+ * configured ceiling and rise limit are bypassed for these two commands,
+ * since calibration is always done with the propeller removed.
  */
 export function EscCalibrationDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const [step, setStep] = useState<Step>("intro");
   const [confirmed, setConfirmed] = useState(false);
-  const settings = useBench((s) => s.settings);
   const run = useBench((s) => s.run);
-  if (!settings) return null;
-  const max = settings.safety.max_throttle;
-  const maxPct = Math.round(max * 100);
+  const stepIndex = STEPS.indexOf(step);
 
   const close = async (disarmFirst: boolean) => {
     if (disarmFirst) await run(() => api.disarm());
@@ -31,13 +33,13 @@ export function EscCalibrationDialog({ onClose }: { onClose: () => void }) {
   const start = async () => {
     const armed = await run(() => api.arm(confirmed).then(() => true));
     if (!armed) return;
-    const driven = await run(() => api.setThrottle(max).then(() => true));
+    const driven = await run(() => api.setEscCalibrationThrottle(1).then(() => true));
     if (!driven) { await run(() => api.disarm()); return; }
     setStep("max");
   };
 
   const toMin = async () => {
-    const driven = await run(() => api.setThrottle(0).then(() => true));
+    const driven = await run(() => api.setEscCalibrationThrottle(0).then(() => true));
     if (!driven) return;
     setStep("min");
   };
@@ -72,11 +74,18 @@ export function EscCalibrationDialog({ onClose }: { onClose: () => void }) {
         )
       }
     >
+      <div className="stepper">
+        {STEPS.map((key, i) => (
+          <div key={key} className={`stepper-item${i < stepIndex ? " done" : i === stepIndex ? " current" : ""}`}>
+            <span className="stepper-dot">{i < stepIndex ? <VerifyPointIcon /> : i + 1}</span>
+            <span className="stepper-label">{t(`device.escCal.step${key[0].toUpperCase()}${key.slice(1)}`)}</span>
+          </div>
+        ))}
+      </div>
       {step === "intro" && (
         <>
           <p>{t("device.escCal.introP1")}</p>
           <p className="notice">{t("device.escCal.introWarn")}</p>
-          {maxPct < 100 && <p className="muted small">{t("device.escCal.introMax", { max: maxPct })}</p>}
           <label className="check big">
             <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
             {t("device.escCal.confirm")}
@@ -85,8 +94,8 @@ export function EscCalibrationDialog({ onClose }: { onClose: () => void }) {
       )}
       {step === "max" && (
         <>
-          <p>{t("device.escCal.maxP1", { max: maxPct })}</p>
-          <p className="muted small">{t("device.escCal.maxP2")}</p>
+          <p>{t("device.escCal.maxP1")}</p>
+          <p className="notice">{t("device.escCal.maxP2")}</p>
         </>
       )}
       {step === "min" && (
@@ -95,7 +104,7 @@ export function EscCalibrationDialog({ onClose }: { onClose: () => void }) {
           <p className="muted small">{t("device.escCal.minP2")}</p>
         </>
       )}
-      {step === "done" && <p>{t("device.escCal.doneP1")}</p>}
+      {step === "done" && <p className="notice ok">{t("device.escCal.doneP1")}</p>}
     </Dialog>
   );
 }

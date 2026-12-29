@@ -12,7 +12,9 @@
     "loading": "Cargando…",
     "moreInfo": "Más información",
     "save": "Guardar",
-    "remove": "Quitar"
+    "remove": "Quitar",
+    "retry": "Reintentar",
+    "viewCrashed": "Esta pantalla tuvo un error y no se pudo mostrar. El resto de la aplicación, incluido PARO, no se ve afectado."
   },
   "error": {
     "io": "Error de entrada/salida",
@@ -30,7 +32,7 @@
     "idle": "Sin conexión",
     "searching": "Buscando la placa…",
     "connecting": "Conectando a {{port}}…",
-    "connected": "Conectado · {{port}}",
+    "connected": "Conectado | {{port}}",
     "lost": "Conexión perdida",
     "disconnect": "Desconectar",
     "framesLost": "{{count}} tramas perdidas",
@@ -60,7 +62,7 @@
   },
   "safety": {
     "estop": "PARO",
-    "estopHint": "Paro de emergencia (Espacio)",
+    "estopHint": "Paro de emergencia (Espacio o Esc)",
     "clearEstop": "Liberar paro de emergencia",
     "arm": "Armar",
     "disarm": "Desarmar",
@@ -86,12 +88,11 @@
     "setpoint": "Consigna",
     "applied": "Aplicado",
     "zero": "Cero",
-    "setpoint2": "Consigna ESC2",
-    "applied2": "Aplicado ESC2",
+    "zeroHint": "Vuelve el acelerador a 0 % y aborta el perfil en curso, si hay uno.",
     "manualOnly": "Modo manual: esta aplicación no controla el ESC.",
     "run": "Ejecutar",
     "abort": "Abortar perfil",
-    "running": "{{name}} · {{elapsed}} / {{total}}",
+    "running": "{{name}} | {{elapsed}} / {{total}}",
     "armFirst": "Arma la salida para comandar el acelerador."
   },
   "check": {
@@ -111,10 +112,10 @@
   },
   "profile": {
     "title": "Perfil de prueba",
+    "goToSettings": "Gestionar todos los perfiles de prueba en Configuración",
     "editTitle": "Configurar perfil de prueba",
     "edit": "Editar…",
     "newName": "Nuevo perfil",
-    "deleteSaved": "Eliminar perfil",
     "valid": "Dentro del límite, termina en 0 %, pendiente correcta",
     "measuring": "ventana de medición activa",
     "templates": {
@@ -136,11 +137,13 @@
       "independent": "Independiente"
     },
     "esc2Unavailable": "El ESC2 no está disponible en este dispositivo; este perfil será rechazado al ejecutarlo.",
+    "previewLabel": "Vista previa de la forma del perfil",
+    "segmentN": "Segmento {{n}}",
     "ratioK": "Proporción (k)",
-    "addTransition": "+ Transición",
-    "addLevel": "+ Nivel",
-    "addPause": "+ Pausa",
-    "addRamp": "+ Rampa",
+    "addTransition": "Agregar transición",
+    "addLevel": "Agregar nivel",
+    "addPause": "Agregar pausa",
+    "addRamp": "Agregar rampa",
     "kindLabel": "Tipo",
     "kind": {
       "transition": "Transición",
@@ -154,9 +157,14 @@
     "easing": "Suavizado (%)",
     "measure": "Medir",
     "discard": "Descarte (s)",
-    "moveUp": "Subir",
-    "moveDown": "Bajar",
-    "removeSegment": "Quitar segmento"
+    "dragToReorder": "Arrastrar para reordenar",
+    "removeSegment": "Quitar segmento",
+    "lastSegment": "Un perfil necesita al menos un elemento.",
+    "settingsTitle": "Perfiles de prueba",
+    "settingsInfo": "Crea y edita perfiles de prueba aquí, incluso sin un dispositivo conectado. Aparecerán en el selector de perfiles del Monitor en cuanto se conecte un dispositivo.",
+    "template": "Plantilla",
+    "copyOf": "Copia de {{name}}",
+    "new": "+ Nuevo perfil"
   },
   "live": {
     "tare": "Tarar",
@@ -173,6 +181,12 @@
     "samples": "{{count}} muestras",
     "seconds": "{{count}} s",
     "display": "Visualización",
+    "acquisition": "Adquisición",
+    "acquisitionInfo": "Congela o reanuda las gráficas y lecturas de abajo, sin pausar lo que muestrea la placa ni una grabación en curso: útil para estudiar un instante en pantalla sin que siga desplazándose. Reiniciar borra el historial mostrado y empieza de nuevo. El último botón alterna todas las gráficas entre vista continua y de espectro.",
+    "hold": "Retener",
+    "run": "Reanudar",
+    "resetCharts": "Reiniciar",
+    "spectrumToggle": "Vista de espectro",
     "safetyLimit": "Límite de seguridad",
     "cellMax": "Máximo de la celda",
     "spectrumView": "Vista del espectro",
@@ -180,7 +194,13 @@
     "spectrumHeatmap": "Mapa de calor (frecuencia en el tiempo)",
     "heatmapColors": "Colores del mapa de calor",
     "heatmapSequential": "Escala azul",
-    "heatmapSpectral": "Escala verde-amarillo-rojo"
+    "heatmapSpectral": "Escala verde-amarillo-rojo",
+    "batteryLevel": "Nivel de carga estimado",
+    "batteryEstimateTip": "Estimado a partir del voltaje del paquete, dividido entre el número de celdas y el tipo de batería elegidos aquí, suponiendo una curva de carga lineal entre el voltaje vacío y lleno de cada celda. No es preciso, sólo alcanza para saber si queda carga suficiente para tu prueba. Elige el número de celdas real: adivinarlo sólo a partir del voltaje puede acertar con el número equivocado si la batería está baja de carga.",
+    "batteryType": "Tipo de batería",
+    "batteryCells": "Número de celdas",
+    "batteryCellsAuto": "Auto",
+    "batteryTypeLocked": "Espera a que termine la grabación para cambiar la configuración de batería."
   },
   "rec": {
     "title": "Grabación",
@@ -252,12 +272,15 @@
     "noCurve": "No se encontraron escalones de acelerador. Graba con un perfil en escalera para obtener la curva.",
     "spectrumChannel": "Espectro de",
     "refresh": "Actualizar",
+    "delete": "Eliminar",
+    "deleteWhileRecording": "Esta grabación sigue en curso; detenla antes de eliminarla.",
     "exportPdf": "Exportar PDF…",
     "exportCsv": "Guardar CSV como…",
     "exportCsvPlain": "CSV…",
     "saveCsv": "Guardar CSV…",
     "exporting": "Guardando…",
     "throttle": "Acelerador",
+    "throttle2": "Acelerador 2",
     "thrust": "Empuje",
     "torque": "Torque",
     "voltage": "Voltaje",
@@ -305,11 +328,14 @@
       "needDriver": "Elige primero «Placa de adquisición (PWM)» como modo de acelerador.",
       "needDisarmed": "Desarma la salida primero.",
       "title": "Calibración de ESC",
-      "introP1": "Esto arma la salida y lleva la señal de acelerador a su máximo, y luego a cero: la secuencia que la mayoría de los ESC usan para aprender su rango de señal.",
+      "stepIntro": "Preparar",
+      "stepMax": "Máximo",
+      "stepMin": "Mínimo",
+      "stepDone": "Listo",
+      "introP1": "Esto arma la salida y lleva la señal de acelerador a su máximo (100 %) y luego a cero: la secuencia que la mayoría de los ESC usan para aprender su rango de señal.",
       "introWarn": "Retira la hélice, mantén la batería desconectada por ahora y aléjate del eje del motor.",
-      "introMax": "El acelerador máximo configurado es {{max}} %; eso es lo que esta calibración le enseñará al ESC como «acelerador máximo». Súbelo a 100 % en Ajustes primero si quieres calibrar el ESC a su verdadero límite.",
       "confirm": "La hélice está retirada y la zona está despejada.",
-      "maxP1": "La señal de acelerador está ahora en {{max}} % y la batería sigue desconectada.",
+      "maxP1": "La señal de acelerador está ahora en 100 % y la batería sigue desconectada.",
       "maxP2": "Conecta la batería al ESC y espera sus pitidos de confirmación (normalmente dos), luego continúa.",
       "minP1": "La señal de acelerador está ahora en 0 %.",
       "minP2": "Espera la confirmación final del ESC (otro pitido o una melodía corta), luego finaliza.",
@@ -439,7 +465,11 @@
     "profile_done": "El perfil de acelerador terminó."
   },
   "confirm": {
-    "closeWhileActive": "La salida del motor está armada o hay una grabación en curso. ¿Cerrar de todos modos? El motor se detendrá y la grabación se guardará."
+    "closeWhileActive": "La salida del motor está armada y hay una grabación en curso. ¿Cerrar de todos modos? El motor se detendrá y la grabación se guardará.",
+    "closeWhileArmed": "La salida del motor está armada. ¿Cerrar de todos modos? El motor se detendrá.",
+    "closeWhileRecording": "Hay una grabación en curso. ¿Cerrar de todos modos? Se guardará.",
+    "deleteRecording": "¿Eliminar \"{{name}}\" permanentemente? No se puede deshacer.",
+    "deleteProfile": "¿Eliminar el perfil \"{{name}}\" permanentemente? No se puede deshacer."
   },
   "export": {
     "button": "Exportar"

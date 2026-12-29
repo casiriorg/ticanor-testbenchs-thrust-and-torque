@@ -217,6 +217,14 @@ struct Inner {
     /// only every 100 ms; until then this stands in, so a command issued
     /// right after arming is not judged against stale information.
     assumed: Option<(ActuatorState, Instant)>,
+    /// Set while a guided ESC calibration is in progress: `supervise()` then
+    /// delivers `setpoint` as is, skipping the configured ceiling and rise
+    /// limit. Calibration is always done with the propeller removed (no load,
+    /// no risk) and must reach the device's true 0 % and 100 % to teach the
+    /// ESC its real range, not whatever ceiling is configured for ordinary
+    /// tests. Always cleared by `disarm`/`cut_throttle`, so it cannot outlive
+    /// the armed session that set it.
+    calibrating_esc: bool,
 }
 
 /// How long a commanded state is trusted before the board confirms it.
@@ -268,6 +276,7 @@ impl Inner {
     fn cut_throttle(&mut self, disarm: bool) {
         self.setpoint = 0.0;
         self.setpoint2 = 0.0;
+        self.calibrating_esc = false;
         if self.profile.take().is_some() {
             if let Some(recorder) = self.recorder.as_mut() {
                 recorder.mark_event("profile_abort", "Profile aborted: throttle cut");
@@ -448,6 +457,7 @@ impl Bench {
             alarm_seq: 0,
             dirty: true,
             assumed: None,
+            calibrating_esc: false,
         };
         if let Some(problem) = problem {
             inner.alarm(AlarmLevel::Warning, "settings_invalid", format!("settings.json could not be read, defaults are in use: {problem}"));
@@ -763,7 +773,9 @@ impl Bench {
             }
         }
 
-        let shaped = inner.supervisor.shape_setpoint(inner.setpoint, now);
+        // A calibration run bypasses the ceiling and the rise limit entirely: see
+        // `set_esc_calibration_throttle` and the `calibrating_esc` field doc.
+        let shaped = if inner.calibrating_esc { inner.setpoint.clamp(0.0, 1.0) } else { inner.supervisor.shape_setpoint(inner.setpoint, now) };
         if inner.profile.is_some() && !inner.profile_rate_limited && (shaped - inner.setpoint).abs() > 1e-3 {
             inner.profile_rate_limited = true;
             if let Some(recorder) = inner.recorder.as_mut() {
@@ -940,6 +952,7 @@ impl Bench {
         inner.profile = None;
         inner.last_sent_setpoint = None;
         inner.last_sent_setpoint2 = None;
+        inner.calibrating_esc = false;
         inner.supervisor.on_zeroed();
         inner.dirty = true;
         let result = match inner.driver.as_mut() {
@@ -985,6 +998,35 @@ impl Bench {
             return Err(Error::Invalid("throttle must be a number".into()));
         }
         inner.setpoint2 = fraction.clamp(0.0, inner.supervisor.limits().max_throttle);
+        inner.supervisor.note_ui_alive(Instant::now());
+        Ok(())
+    }
+
+    /// Drives ESC1 for the guided ESC calibration (`EscCalibrationDialog`): unlike
+    /// `set_throttle`, `fraction` is only clamped to 0..1, not to the configured safety
+    /// ceiling, and `supervise()` skips rise-limiting it too (see `calibrating_esc`).
+    /// Calibration must reach the device's true extremes, not whatever ceiling happens to
+    /// be set for ordinary tests, and is always done with the propeller removed, so there
+    /// is nothing for the ceiling or the rise limit to protect here. Only meaningful for
+    /// the PWM driver, which is the only one with ESC endpoints to learn in the first
+    /// place; the UI already restricts the calibration entry point to it, this is the
+    /// server-side half of that same precondition.
+    pub fn set_esc_calibration_throttle(&self, fraction: f64) -> Result<()> {
+        let mut inner = self.lock();
+        if !inner.is_armed() {
+            return Err(Error::Safety("arm the output first".into()));
+        }
+        if inner.driver_kind != Some(DriverKind::NanoPwm) {
+            return Err(Error::Invalid("ESC calibration requires the PWM acquisition board driver".into()));
+        }
+        if inner.profile.is_some() {
+            return Err(Error::Safety("a profile is running; abort it to take manual control".into()));
+        }
+        if !fraction.is_finite() {
+            return Err(Error::Invalid("throttle must be a number".into()));
+        }
+        inner.calibrating_esc = true;
+        inner.setpoint = fraction.clamp(0.0, 1.0);
         inner.supervisor.note_ui_alive(Instant::now());
         Ok(())
     }

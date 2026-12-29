@@ -111,10 +111,16 @@ export const useBench = create<BenchStore>((set, get) => ({
     await api.onCloseRequested(async () => {
       try {
         const s = get().snapshot;
-        if (s?.actuator !== "armed" && !s?.recording) return true;
-        // Closing is still safe (the core stops the motor and finishes the
-        // file), but an accidental close should not end a test.
-        return await api.confirm(i18n.t("confirm.closeWhileActive"));
+        const armed = s?.actuator === "armed";
+        const recording = !!s?.recording;
+        if (!armed && !recording) return true;
+        // Closing is still safe (the core stops the motor and finishes the file), but an
+        // accidental close should not end a test. Which of the two is actually true
+        // decides the wording: armed and recording are independent (e.g. a PWM profile
+        // can be armed with no recording running), so a message naming both unconditionally
+        // would claim a recording exists, and get saved on close, when there is none.
+        const key = armed && recording ? "confirm.closeWhileActive" : armed ? "confirm.closeWhileArmed" : "confirm.closeWhileRecording";
+        return await api.confirm(i18n.t(key));
       } catch (e) {
         // An unexpected error here must never leave the window stuck open
         // with no way to close it.

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { CurveChart, SERIES_COLORS, type Curve } from "../components/CurveChart";
 import { Section, SelectField } from "../components/Fields";
-import { ChevronDownIcon, CurveIcon, EventsIcon, PauseIcon, PlayIcon, RecordingsIcon, RestartIcon, SaveIcon, SpectrumIcon, StatsIcon } from "../components/Icons";
+import { ChevronDownIcon, CurveIcon, EventsIcon, PauseIcon, PlayIcon, RecordingsIcon, RestartIcon, SaveIcon, SpectrumIcon, StatsIcon, TrashIcon } from "../components/Icons";
 import { LineChart } from "../components/LineChart";
 import { ProfileSparkline } from "../components/ProfileSparkline";
 import { SpectrumPanel } from "../components/SpectrumPanel";
@@ -361,6 +361,16 @@ export function RecordingsView() {
     setSavingCsv(false);
   };
 
+  const deleteOne = async (r: RecordingSummary) => {
+    if (!(await api.confirm(t("confirm.deleteRecording", { name: label(r) })))) return;
+    const ok = await run(() => api.deleteRecording(r.id).then(() => true));
+    if (!ok) return;
+    setChecked((c) => c.filter((id) => id !== r.id));
+    setSelected((s) => (s === r.id ? null : s));
+    setCache((c) => { const { [r.id]: _removed, ...rest } = c; return rest; });
+    void refresh();
+  };
+
   // Load on demand whatever is selected or ticked, once.
   useEffect(() => {
     const wanted = [...new Set([...(selected ? [selected] : []), ...checked])].filter((id) => !cache[id]);
@@ -375,9 +385,19 @@ export function RecordingsView() {
       <aside className="library-list">
         <div className="row tight">
           <input id="lib-filter" type="search" className="grow" placeholder={t("lib.filter")} value={filter} onChange={(e) => setFilter(e.target.value)} />
-          <button onClick={() => void refresh()}>{t("lib.refresh")}</button>
-          <button id="lib-save-csv" disabled={checked.length === 0 || savingCsv} onClick={() => void saveCheckedCsv()}>
-            {savingCsv ? t("lib.exporting") : t("lib.saveCsv")}
+          <button type="button" className="icon-btn" title={t("lib.refresh")} aria-label={t("lib.refresh")} onClick={() => void refresh()}>
+            <RestartIcon />
+          </button>
+          <button
+            id="lib-save-csv"
+            type="button"
+            className="icon-btn"
+            disabled={checked.length === 0 || savingCsv}
+            title={savingCsv ? t("lib.exporting") : t("lib.saveCsv")}
+            aria-label={savingCsv ? t("lib.exporting") : t("lib.saveCsv")}
+            onClick={() => void saveCheckedCsv()}
+          >
+            <SaveIcon />
           </button>
         </div>
         <p className="muted small path" title={dataDir}>{dataDir}</p>
@@ -393,6 +413,16 @@ export function RecordingsView() {
                 </span>
                 <span>{new Date(r.started_at).toLocaleString()} · {formatDuration(r.duration_s)}{r.state !== "complete" ? ` · ${t(`state.${r.state}`)}` : ""}</span>
                 {r.notes && <span className="muted">{r.notes}</span>}
+              </button>
+              <button
+                type="button"
+                className="icon-btn warn"
+                disabled={r.state === "recording"}
+                title={r.state === "recording" ? t("lib.deleteWhileRecording") : t("lib.delete")}
+                aria-label={t("lib.delete")}
+                onClick={() => void deleteOne(r)}
+              >
+                <TrashIcon />
               </button>
             </li>
           ))}

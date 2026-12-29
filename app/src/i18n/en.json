@@ -12,7 +12,9 @@
     "loading": "Loading…",
     "save": "Save",
     "moreInfo": "More information",
-    "remove": "Remove"
+    "remove": "Remove",
+    "retry": "Retry",
+    "viewCrashed": "This screen hit an error and could not be shown. The rest of the app, including STOP, is unaffected."
   },
   "error": {
     "io": "I/O error",
@@ -30,7 +32,7 @@
     "idle": "Not connected",
     "searching": "Searching for the board…",
     "connecting": "Connecting to {{port}}…",
-    "connected": "Connected · {{port}}",
+    "connected": "Connected | {{port}}",
     "lost": "Connection lost",
     "disconnect": "Disconnect",
     "framesLost": "{{count}} frames lost",
@@ -60,7 +62,7 @@
   },
   "safety": {
     "estop": "STOP",
-    "estopHint": "Emergency stop (Space)",
+    "estopHint": "Emergency stop (Space or Esc)",
     "clearEstop": "Clear emergency stop",
     "arm": "Arm",
     "disarm": "Disarm",
@@ -86,12 +88,11 @@
     "setpoint": "Setpoint",
     "applied": "Applied",
     "zero": "Zero",
-    "setpoint2": "ESC2 setpoint",
-    "applied2": "ESC2 applied",
+    "zeroHint": "Returns the throttle to 0 % and aborts any running profile.",
     "manualOnly": "Manual mode: the ESC is not controlled by this application.",
     "run": "Run",
     "abort": "Abort profile",
-    "running": "{{name}} · {{elapsed}} / {{total}}",
+    "running": "{{name}} | {{elapsed}} / {{total}}",
     "armFirst": "Arm the output to command the throttle."
   },
   "check": {
@@ -111,10 +112,10 @@
   },
   "profile": {
     "title": "Test profile",
+    "goToSettings": "Manage all test profiles in Settings",
     "editTitle": "Configure test profile",
     "edit": "Edit…",
     "newName": "New profile",
-    "deleteSaved": "Delete profile",
     "valid": "Within ceiling, ends at 0 %, slope OK",
     "measuring": "measurement window active",
     "templates": {
@@ -136,11 +137,13 @@
       "independent": "Independent"
     },
     "esc2Unavailable": "ESC2 is not available on this device; this profile will be rejected when run.",
+    "previewLabel": "Profile shape preview",
+    "segmentN": "Segment {{n}}",
     "ratioK": "Ratio (k)",
-    "addTransition": "+ Transition",
-    "addLevel": "+ Level",
-    "addPause": "+ Pause",
-    "addRamp": "+ Ramp",
+    "addTransition": "Add transition",
+    "addLevel": "Add level",
+    "addPause": "Add pause",
+    "addRamp": "Add ramp",
     "kindLabel": "Type",
     "kind": {
       "transition": "Transition",
@@ -154,9 +157,14 @@
     "easing": "Easing (%)",
     "measure": "Measure",
     "discard": "Discard (s)",
-    "moveUp": "Move up",
-    "moveDown": "Move down",
-    "removeSegment": "Remove segment"
+    "dragToReorder": "Drag to reorder",
+    "removeSegment": "Remove segment",
+    "lastSegment": "A profile needs at least one segment.",
+    "settingsTitle": "Test profiles",
+    "settingsInfo": "Create and edit test profiles here, even without a device connected. They show up in the Monitor's profile picker once a device is connected.",
+    "template": "Template",
+    "copyOf": "Copy of {{name}}",
+    "new": "+ New profile"
   },
   "live": {
     "tare": "Tare",
@@ -173,6 +181,12 @@
     "samples": "{{count}} samples",
     "seconds": "{{count}} s",
     "display": "Display",
+    "acquisition": "Acquisition",
+    "acquisitionInfo": "Freezes or resumes the charts and readouts below, without pausing what the board samples or a recording in progress: useful to study a moment on screen without it scrolling away. Reset clears the history shown and starts over. The last button switches every chart between continuous and spectrum view.",
+    "hold": "Hold",
+    "run": "Run",
+    "resetCharts": "Reset",
+    "spectrumToggle": "Spectrum view",
     "safetyLimit": "Safety limit",
     "cellMax": "Cell max",
     "spectrumView": "Spectrum view",
@@ -180,7 +194,13 @@
     "spectrumHeatmap": "Heatmap (frequency over time)",
     "heatmapColors": "Heatmap colours",
     "heatmapSequential": "Blue scale",
-    "heatmapSpectral": "Green-yellow-red scale"
+    "heatmapSpectral": "Green-yellow-red scale",
+    "batteryLevel": "Estimated battery charge",
+    "batteryEstimateTip": "Estimated from the pack voltage, divided across the cell count and battery type picked here, assuming a linear charge curve between each cell's empty and full voltage. Not precise, just enough to judge whether there is enough charge left for your test. Pick the actual cell count: guessing it from voltage alone can land on the wrong one for a pack that is low on charge.",
+    "batteryType": "Battery type",
+    "batteryCells": "Cell count",
+    "batteryCellsAuto": "Auto",
+    "batteryTypeLocked": "Wait for the recording to finish to change the battery settings."
   },
   "rec": {
     "title": "Recording",
@@ -252,12 +272,15 @@
     "noCurve": "No throttle plateaus were found. Record with a staircase profile to get a curve.",
     "spectrumChannel": "Spectrum of",
     "refresh": "Refresh",
+    "delete": "Delete",
+    "deleteWhileRecording": "This recording is still in progress; stop it before deleting.",
     "exportPdf": "Export PDF…",
     "exportCsv": "Save CSV as…",
     "exportCsvPlain": "CSV…",
     "saveCsv": "Save CSV…",
     "exporting": "Saving…",
     "throttle": "Throttle",
+    "throttle2": "Throttle 2",
     "thrust": "Thrust",
     "torque": "Torque",
     "voltage": "Voltage",
@@ -305,11 +328,14 @@
       "needDriver": "Choose \"Acquisition board (PWM)\" as the throttle mode first.",
       "needDisarmed": "Disarm the output first.",
       "title": "ESC calibration",
-      "introP1": "This arms the output and drives the throttle signal to its maximum, then to zero, the sequence most ESCs use to learn their signal range.",
+      "stepIntro": "Prepare",
+      "stepMax": "Max",
+      "stepMin": "Min",
+      "stepDone": "Done",
+      "introP1": "This arms the output and drives the throttle signal to its maximum (100 %), then to zero, the sequence most ESCs use to learn their signal range.",
       "introWarn": "Remove the propeller, keep the battery disconnected for now, and keep clear of the motor shaft.",
-      "introMax": "The configured maximum throttle is {{max}} %; that is what this calibration will teach the ESC as \"full throttle\". Raise it to 100 % first in Settings if you want the ESC calibrated to its true endpoint.",
       "confirm": "The propeller is off and the area is clear.",
-      "maxP1": "Throttle signal is now at {{max}} % and the battery is still disconnected.",
+      "maxP1": "Throttle signal is now at 100 % and the battery is still disconnected.",
       "maxP2": "Connect the battery to the ESC and wait for its confirmation beeps (usually two), then continue.",
       "minP1": "Throttle signal is now at 0 %.",
       "minP2": "Wait for the ESC's final confirmation (another beep or a short tune), then finish.",
@@ -439,7 +465,11 @@
     "profile_done": "The throttle profile finished."
   },
   "confirm": {
-    "closeWhileActive": "The motor output is armed or a recording is running. Close anyway? The motor will be stopped and the recording saved."
+    "closeWhileActive": "The motor output is armed and a recording is running. Close anyway? The motor will be stopped and the recording saved.",
+    "closeWhileArmed": "The motor output is armed. Close anyway? The motor will be stopped.",
+    "closeWhileRecording": "A recording is running. Close anyway? It will be saved.",
+    "deleteRecording": "Permanently delete \"{{name}}\"? This cannot be undone.",
+    "deleteProfile": "Permanently delete the profile \"{{name}}\"? This cannot be undone."
   },
   "export": {
     "button": "Export"

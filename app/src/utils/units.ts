@@ -39,6 +39,10 @@ export function channelDisplay(sensorType: number, units: AppSettings["units"]):
       return { convert: (v) => torqueFromNewtonMetre(v, units.torque), unit: torqueUnitLabel(units.torque), digits: units.torque === "nm" ? 4 : 1 };
     case 64:
       return { convert: (v) => v * 100, unit: "%", digits: 1 };
+    case 32:
+      return { convert: (v) => v, unit: "V", digits: 2 };
+    case 33:
+      return { convert: (v) => v, unit: "A", digits: 2 };
     default:
       return { convert: (v) => v, unit: "", digits: 3 };
   }
@@ -61,11 +65,11 @@ export function channelLimitsSI(channel: ChannelDescriptor, settings: AppSetting
 }
 
 // Channel keys with an existing translation elsewhere in the app (reused rather than
-// duplicated). Anything not listed here (rpm, ir_level, thrott2, the accel axes) has no
-// natural word to translate in every language, so it keeps a plain English label instead
-// of forcing one.
-const CHANNEL_NAME_KEYS: Record<string, string> = { thrust: "lib.thrust", torque: "lib.torque", throttle: "lib.throttle" };
-const CHANNEL_NAME_OVERRIDES: Record<string, string> = { rpm: "RPM", ir_level: "IR level", thrott2: "Throttle 2" };
+// duplicated). Anything not listed here (rpm, ir_level, the accel axes) has no natural
+// word to translate in every language, so it keeps a plain English label instead of
+// forcing one.
+const CHANNEL_NAME_KEYS: Record<string, string> = { thrust: "lib.thrust", torque: "lib.torque", throttle: "lib.throttle", thrott2: "lib.throttle2" };
+const CHANNEL_NAME_OVERRIDES: Record<string, string> = { rpm: "RPM", ir_level: "IR level" };
 
 /**
  * The PM03D power-monitor firmware names its two channels "V-226"/"I-226" or

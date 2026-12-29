@@ -47,6 +47,7 @@ button svg { vertical-align: -0.125em; width: 1em; height: 1em; flex: none; }
 button:disabled { opacity: .45; cursor: not-allowed; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 button.danger { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 600; }
+button.warn { border-color: var(--warn); color: var(--warn); }
 button.link { background: none; border: 0; padding: 2px 4px; color: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 input[type="text"], input[type="number"], input[type="search"], select, textarea { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; min-width: 0; width: 100%; }
@@ -91,12 +92,39 @@ main { flex: 1; overflow: auto; padding: 14px 16px 24px; }
 .alarm.warning { border-left-color: var(--warn); }
 .alarm.critical { border-left-color: var(--danger); background: var(--danger-bg); }
 .notice { border-left: 4px solid var(--warn); background: var(--panel-2); padding: 6px 10px; border-radius: 4px; }
+.notice.ok { border-left-color: var(--ok); }
+
+.stepper { display: flex; margin-bottom: 4px; }
+.stepper-item { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.stepper-item:not(:first-child)::before { content: ""; position: absolute; top: 11px; left: -50%; width: 100%; height: 2px; background: var(--line); z-index: 0; }
+.stepper-item.done:not(:first-child)::before, .stepper-item.current:not(:first-child)::before { background: var(--accent); }
+.stepper-dot { position: relative; z-index: 1; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; background: var(--panel-2); border: 2px solid var(--line); color: var(--muted); }
+.stepper-item.current .stepper-dot { border-color: var(--accent); color: var(--accent); background: var(--panel); }
+.stepper-item.done .stepper-dot { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.stepper-label { font-size: 11px; color: var(--muted); }
+.stepper-item.current .stepper-label { color: var(--fg); font-weight: 600; }
 
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .panel-head h3 { display: flex; align-items: center; gap: 6px; }
 .panel-danger { border-color: var(--danger); }
 .panel-danger h3 { color: var(--danger); }
+/* Subsection of a panel, set off with a rule above it instead of its own border/background
+   (e.g. the test-profile picker inside the throttle panel, or the crosstalk readout under
+   calibration): visually distinct without nesting another full card. */
+.panel-sub { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 2px; display: grid; gap: 8px; }
+.panel-sub h4 { text-transform: uppercase; letter-spacing: .06em; font-size: 11px; color: var(--muted); margin: 0; }
+/* Mirrors `.panel-head`, one level down: a subsection's own title plus its one primary
+   action (e.g. the test-profile's Run/Abort), instead of that action fighting the picker
+   row below for width. */
+.panel-sub-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.panel-sub-head h4 { display: flex; align-items: center; gap: 6px; }
+/* A subsection title that is also a link to another screen (e.g. "Test profile" ->
+   Settings' profile library): keeps the heading's own muted, small-caps look (every
+   property `all: unset` does not reset is inherited from `.panel-sub h4`), just with a
+   pointer cursor and an accent color on hover to signal it is clickable. */
+.panel-sub-title-link { all: unset; display: inline-flex; align-items: center; gap: 2px; cursor: pointer; }
+.panel-sub-title-link:hover { color: var(--accent); }
 .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .stack.narrow { max-width: 860px; width: 100%; margin: 0 auto; }
 .columns { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); margin-top: 14px; }
@@ -104,6 +132,7 @@ main { flex: 1; overflow: auto; padding: 14px 16px 24px; }
 .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .row.tight { gap: 6px; }
 .row .field { width: auto; }
+.row .slider { flex: 1; min-width: 0; }
 
 .live { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) 360px; align-items: start; }
 @media (max-width: 1050px) { .live { grid-template-columns: minmax(0, 1fr); } }
@@ -115,9 +144,20 @@ main { flex: 1; overflow: auto; padding: 14px 16px 24px; }
 .readout-head > span:first-child { display: inline-flex; align-items: center; gap: 4px; }
 .readout-value { font: 600 30px/1.1 var(--mono); font-variant-numeric: tabular-nums; }
 .readout-value small { font: 400 14px var(--font); color: var(--muted); margin-left: 6px; }
+.readout-value.danger, .readout-value.danger small { color: var(--danger); }
 .readout .limits { display: flex; gap: 10px; margin: -2px 0 0; }
 .readout-actions { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 4px; }
 .readout-actions .icon-btn { padding: 4px; line-height: 1; display: inline-flex; }
+
+.battery-indicator { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; font-size: 11.5px; color: var(--muted); min-width: 0; }
+.battery-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.battery-bar { position: relative; flex: 1; min-width: 36px; height: 6px; border-radius: 3px; background: var(--panel-2); overflow: hidden; }
+.battery-bar-fill { position: absolute; inset: 0 auto 0 0; background: var(--ok); border-radius: 3px; }
+.battery-bar.danger .battery-bar-fill { background: var(--danger); }
+.battery-pct { min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; }
+.battery-pct.danger { color: var(--danger); }
+.battery-select { border: 0; background: none; padding: 2px 0; width: auto; min-width: 0; max-width: 100%; flex: 0 1 auto; color: var(--muted); font-size: 11.5px; }
+.battery-select:disabled { opacity: .5; cursor: not-allowed; }
 .icon-btn { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); cursor: pointer; }
 .icon-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .icon-btn:disabled { opacity: .45; cursor: not-allowed; }
@@ -156,9 +196,49 @@ main { flex: 1; overflow: auto; padding: 14px 16px 24px; }
 .chart.spectrum-side canvas { display: block; }
 .u-legend { font-size: 12px; color: var(--muted); }
 .slider { display: grid; gap: 4px; }
-.profile-row { align-items: end; }
-.profile-row .field { flex: 1; }
+/* The zero button sits beside a label-plus-track block, but it should line up with the
+   track itself, not the midpoint of the whole block (which the row's default vertical
+   centering would give, pulled upward by the label text above the track). */
+.pwm-row { align-items: flex-end; }
+/* Marks which PWM channel a setpoint/applied/pulse line belongs to, so the second
+   channel's line can reuse the first's exact wording instead of its own "Throttle 2"-
+   prefixed copy of every label. */
+.pwm-tag { display: inline-block; font: 700 10px/1 var(--mono); letter-spacing: .03em; color: var(--muted); background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; padding: 2px 5px; margin-right: 7px; vertical-align: 1px; }
+.profile-row { align-items: center; }
+/* Groups the profile dropdown with its shape preview so they read as one control
+   instead of an unrelated select sitting next to a loose sparkline. */
+.profile-picker { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px 2px 8px; background: var(--bg); flex: 1; min-width: 0; }
+.profile-picker select { border: 0; background: none; padding: 6px 4px; flex: 1; min-width: 0; }
 .profile-spark { width: 64px; height: 24px; flex: none; color: var(--accent); }
+/* The profile editor's own preview chart (see `ProfilePreviewChart`): a bold, clearly
+   colored curve as it is being composed, with a filled area under ESC1 and a marker at
+   every segment boundary that names its segment number on hover. */
+.profile-preview { width: 100%; height: 170px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.profile-preview-grid { stroke: var(--grid); stroke-width: 1; }
+.profile-preview-axis { fill: var(--muted); font-size: 9px; }
+.profile-preview-area.esc1 { fill: var(--accent); opacity: .12; stroke: none; }
+.profile-preview-line { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.profile-preview-line.esc1 { stroke: var(--accent); stroke-width: 3; }
+.profile-preview-line.esc2 { stroke: var(--warn); stroke-width: 2; stroke-dasharray: 5 4; }
+.profile-preview-point circle { fill: var(--panel); stroke: var(--accent); stroke-width: 2; cursor: pointer; transform-box: fill-box; transform-origin: center; transition: transform .1s; }
+.profile-preview-point.hover circle, .profile-preview-point:hover circle { transform: scale(1.6); fill: var(--accent); }
+.profile-preview-label { fill: var(--fg); font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
+/* The Settings screen's profile list: usable with no device connected, so templates
+   and saved profiles can be prepared ahead of time instead of only from the Monitor. */
+.profile-library { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 4px; }
+.profile-library li { display: flex; align-items: center; gap: 10px; padding: 4px 6px; border-radius: 6px; }
+.profile-library li:hover { background: var(--panel-2); }
+/* The icon-only Run button, picked out from Edit/Delete since starting the profile
+   is the one action in this row an operator actually comes here to take. */
+.icon-btn.accent { color: var(--accent); border-color: var(--accent); }
+/* The hold button, while the Monitor screen's charts are frozen: blinks so it reads as
+   "active", the same way a chart recorder/scope marks its HOLD state. */
+.icon-btn.hold-active { background: var(--warn); border-color: var(--warn); color: #1a1200; animation: hold-blink 1s steps(1, end) infinite; }
+@keyframes hold-blink { 50% { opacity: .35; } }
+
+/* Small vertical rule between two pieces of inline status text, in place of a
+   plain "·" separator. */
+.sep { display: inline-block; width: 1px; height: .95em; background: var(--line); margin: 0 7px; vertical-align: -0.12em; }
 
 .field { display: grid; gap: 3px; font-size: 12.5px; color: var(--muted); }
 .field-label { display: inline-flex; align-items: center; gap: 5px; }
@@ -180,6 +260,10 @@ h3 .info-tip { margin-left: 2px; vertical-align: middle; }
 .field input, .field select, .field textarea { color: var(--fg); font-size: 14px; }
 .field.wide { grid-column: 1 / -1; }
 .check { display: flex; align-items: center; gap: 8px; }
+/* A checkbox placed inside a `.field` (to share its label-row/input-row grid and so line
+   up with the other fields in a `.form-grid`) should still read like normal body text,
+   not inherit `.field`'s small, muted label styling meant for the actual label line above. */
+.field > .check { color: var(--fg); font-size: 14px; }
 .check.big { font-size: 15px; padding: 10px; border: 1px solid var(--line); border-radius: 6px; margin-top: 8px; }
 .toggle-row { display: inline-flex; align-items: center; gap: 8px; height: 30px; }
 .toggle { position: relative; flex: none; width: 36px; height: 20px; padding: 0; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); cursor: pointer; }
@@ -199,6 +283,26 @@ table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 th { color: var(--muted); font-weight: 500; font-size: 12px; }
 .n { text-align: right; font-variant-numeric: tabular-nums; }
+.table-wrap td.n input { text-align: right; }
+.seg-kind-mark { padding-left: 6px; border-left: 3px solid transparent; }
+/* Keeps the type icon and the dropdown on one line: `.row`'s default flex-wrap would
+   otherwise let the dropdown drop below the icon in this narrow column, growing that
+   row taller than its neighbours. */
+.seg-kind-cell { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.seg-kind-icon { flex: none; display: flex; }
+.seg-kind-cell select { min-width: 0; }
+.drag-handle { background: none; border: 0; padding: 2px; display: flex; color: var(--muted); cursor: grab; }
+.drag-handle:active { cursor: grabbing; }
+.table-wrap tr.dragging { opacity: 0.4; }
+.table-wrap tr.drag-over td { box-shadow: inset 0 2px 0 0 var(--accent); }
+/* The small "+" badge on each add-segment button's icon, replacing a literal "+"
+   character in the button text. */
+.add-seg-icon { position: relative; display: inline-flex; vertical-align: -2px; }
+.add-seg-icon::after {
+  content: "+"; position: absolute; right: -5px; bottom: -4px; width: 11px; height: 11px;
+  border-radius: 50%; background: currentColor; color: var(--panel);
+  font: 700 10px/11px var(--font); text-align: center;
+}
 .table-scroll { overflow-x: auto; }
 .fit { background: var(--panel-2); border-radius: 6px; padding: 8px 10px; }
 .events { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 220px; overflow: auto; }

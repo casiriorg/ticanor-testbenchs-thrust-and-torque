@@ -1,18 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
 import { AlarmStack } from "./components/AlarmStack";
 import { DriverDialog } from "./components/DriverDialog";
-import { DeviceIcon, LiveIcon, RecordingsIcon, SettingsIcon } from "./components/Icons";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { DeviceIcon, LiveIcon, RecordingsIcon, SettingsIcon, WarningIcon } from "./components/Icons";
 import { SafetyBar } from "./components/SafetyBar";
 import { useBench } from "./stores/benchStore";
+import { useNav, type ViewName } from "./stores/navStore";
 import { DeviceView } from "./views/DeviceView";
 import { LiveView } from "./views/LiveView";
 import { RecordingsView } from "./views/RecordingsView";
 import { SettingsView } from "./views/SettingsView";
 
-const VIEWS = { live: LiveView, recordings: RecordingsView, device: DeviceView, settings: SettingsView } as const;
-type ViewName = keyof typeof VIEWS;
+const VIEWS = { live: LiveView, recordings: RecordingsView, device: DeviceView, settings: SettingsView } as const satisfies Record<ViewName, unknown>;
 const TAB_ICONS: Record<ViewName, (props: { className?: string }) => JSX.Element> = { live: LiveIcon, recordings: RecordingsIcon, device: DeviceIcon, settings: SettingsIcon };
 
 export function App() {
@@ -20,7 +21,8 @@ export function App() {
   const ready = useBench((s) => s.ready);
   const init = useBench((s) => s.init);
   const snapshot = useBench((s) => s.snapshot);
-  const [view, setView] = useState<ViewName>("live");
+  const view = useNav((s) => s.view);
+  const setView = useNav((s) => s.setView);
 
   useEffect(() => void init(), [init]);
   if (!ready || !snapshot) return <p className="muted empty">{t("common.loading")}</p>;
@@ -43,7 +45,19 @@ export function App() {
         })}
       </nav>
       <AlarmStack />
-      <main><View /></main>
+      <main>
+        <ErrorBoundary
+          key={view}
+          fallback={(reset) => (
+            <div className="empty">
+              <p className="warn"><WarningIcon /> {t("common.viewCrashed")}</p>
+              <button onClick={reset}>{t("common.retry")}</button>
+            </div>
+          )}
+        >
+          <View />
+        </ErrorBoundary>
+      </main>
       {mustChooseDriver && <DriverDialog />}
     </div>
   );

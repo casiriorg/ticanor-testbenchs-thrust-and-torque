@@ -70,6 +70,7 @@ export const tauriBackend: Backend = {
   disarm: () => invoke("disarm"),
   setThrottle: (fraction) => invoke("set_throttle", { fraction }),
   setThrottle2: (fraction) => invoke("set_throttle2", { fraction }),
+  setEscCalibrationThrottle: (fraction) => invoke("set_esc_calibration_throttle", { fraction }),
   estop: () => invoke("estop"),
   clearEstop: () => invoke("clear_estop"),
   uiAlive: () => invoke("ui_alive"),
@@ -97,6 +98,7 @@ export const tauriBackend: Backend = {
   stopRecording: () => invoke("stop_recording"),
   listRecordings: () => invoke("list_recordings"),
   loadRecording: (id) => invoke("load_recording", { id }),
+  deleteRecording: (id) => invoke("delete_recording", { id }),
 
   computeStats: (series) => invoke("compute_stats", { series }),
   computeSpectrum: (series, segmentLen) => invoke("compute_spectrum", { series, segmentLen: segmentLen ?? null }),

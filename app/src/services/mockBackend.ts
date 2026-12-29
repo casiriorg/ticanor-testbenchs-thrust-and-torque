@@ -36,7 +36,7 @@ const reference: Reference = {
   setup_options: {
     motor_type: ["outrunner", "inrunner"], propeller_material: ["carbon fibre", "plastic", "wood"],
     propeller_direction: ["CW", "CCW"], propeller_blades: [2, 3], esc_protocol: ["PWM", "DShot300"],
-    battery_chemistry: ["LiPo", "Li-ion"], battery_cells: [4, 6],
+    battery_chemistry: ["LiPo", "Li-ion", "LiHV", "bench supply"], battery_cells: [4, 6],
   },
   default_settings: settings, data_dir: "Documents/ThrustBench (browser mock)", app_version: "1.3.4-mock", protocol_version: 2,
 };
@@ -593,6 +593,12 @@ export const mockBackend: Backend = {
   async disarm() { if (actuator !== "e_stop") actuator = "disarmed"; setpoint = 0; setpoint2 = 0; profile = null; },
   async setThrottle(fraction) { need(actuator === "armed", "arm the output first"); need(!profile, "a profile is running; abort it to take manual control"); setpoint = Math.max(0, Math.min(settings.safety.max_throttle, fraction)); },
   async setThrottle2(fraction) { need(actuator === "armed", "arm the output first"); need(!profile, "a profile is running; abort it to take manual control"); setpoint2 = Math.max(0, Math.min(settings.safety.max_throttle, fraction)); },
+  async setEscCalibrationThrottle(fraction) {
+    need(actuator === "armed", "arm the output first");
+    need(driver === "nano_pwm", "ESC calibration requires the PWM acquisition board driver");
+    need(!profile, "a profile is running; abort it to take manual control");
+    setpoint = Math.max(0, Math.min(1, fraction));
+  },
   async estop() { actuator = "e_stop"; setpoint = 0; setpoint2 = 0; profile = null; alarm("critical", "estop", "Emergency stop pressed. Clear it to arm again."); },
   async clearEstop() { if (actuator === "e_stop") actuator = "disarmed"; },
   async uiAlive() {},
@@ -715,6 +721,7 @@ export const mockBackend: Backend = {
     return [...library.values()].map<RecordingSummary>((d) => ({ id: d.meta.id, path: `mock/${d.meta.id}`, started_at: d.meta.started_at, duration_s: d.meta.duration_s, state: d.meta.state, rows: d.meta.rows, motor: label(d.setup), propeller: [d.setup.propeller.brand, d.setup.propeller.diameter_in ? `${d.setup.propeller.diameter_in}in` : ""].filter(Boolean).join(" "), notes: d.setup.test.notes, event_count: 0, profile: d.meta.profile })).sort((a, b) => b.started_at.localeCompare(a.started_at));
   },
   async loadRecording(id) { need(library.has(id), `recording ${id} was not found`, "recording"); return library.get(id)!; },
+  async deleteRecording(id) { need(library.has(id), `recording ${id} was not found`, "recording"); library.delete(id); },
   async computeStats(series) {
     if (!series.v.length) return null;
     const n = series.v.length, m = series.v.reduce((s, v) => s + v, 0) / n, min = Math.min(...series.v), max = Math.max(...series.v);
