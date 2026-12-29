@@ -4,11 +4,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-ThrustBench is a test bench for drone motors/propellers. This repository (`app/`) is the desktop application:
-a Rust core, a Tauri shell, and a React UI. It is its own git repository, nested inside a larger project folder
-that is *also* a git repository (`../` = `thrustbench/`, with siblings `firmware/`, `docs/`, `analysis/`; these are
-not tracked by this repo, but are read by it). The acquisition board firmware, protocol spec, safety design and
-calibration docs live there and are the source of truth for several things in this crate:
+ThrustBench is a test bench for drone motors/propellers. This folder (`app/`) is the desktop application: a Rust
+core, a Tauri shell, and a React UI. It sits inside the single `thrustbench` repository, alongside `firmware/`,
+`docs/` and `analysis/`. The acquisition board firmware, protocol spec, safety design and calibration docs live
+in those sibling folders and are the source of truth for several things in this crate:
 
 - `docs/protocol.md`: wire protocol, mirrored in `crates/tb-core/src/protocol/ids.rs`. Change both together.
 - `firmware/ThrustBench/src/protocol/Protocol.h`: the firmware side of the same identifiers.

@@ -128,3 +128,17 @@ export function formatDuration(seconds: number): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return s >= 3600 ? `${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}` : `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
 }
+
+/**
+ * Date and time formatted for the app's own language (`i18n.language`), not the browser's:
+ * without this, a Spanish UI on an English-locale OS (or the reverse) would show every
+ * timestamp in the other language's date order and AM/PM convention while everything
+ * else on screen is translated.
+ */
+export function formatDateTime(value: string | number | Date): string {
+  return new Date(value).toLocaleString(i18n.language);
+}
+
+export function formatDate(value: string | number | Date): string {
+  return new Date(value).toLocaleDateString(i18n.language);
+}

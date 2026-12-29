@@ -254,13 +254,13 @@ function LiveChart({ channel, held }: { channel: ChannelDescriptor; held: boolea
   }, [tick, channel.id, channel.rate_hz, window_s, smoothing_samples, mains_filter, settings.units]);
 
   const lines = useMemo(() => {
-    const out: Line[] = [{ label: channel.name, color: COLORS[channel.sensor_type] ?? "#9aa", y: data.y }];
+    const out: Line[] = [{ label: channelLabel(channel, settings), color: COLORS[channel.sensor_type] ?? "#9aa", y: data.y }];
     const flat = (v: number) => data.x.map(() => display.convert(v));
     if (limits.safety !== null) out.push({ label: t("live.safetyLimit"), color: "#e45756", y: flat(limits.safety), dash: [4, 3], width: 1 });
     if (limits.cellMax !== null) out.push({ label: t("live.cellMax"), color: "#eeca3b", y: flat(limits.cellMax), dash: [2, 2], width: 1 });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, channel, limits.safety, limits.cellMax, t]);
+  }, [data, channel, settings, limits.safety, limits.cellMax, t]);
   return (
     <LineChart
       x={data.x}

@@ -27,6 +27,8 @@ const reference: Reference = {
   sensor_catalog: [
     { code: 1, key: "thrust", label: "Thrust", unit: "N" },
     { code: 2, key: "torque", label: "Torque", unit: "N·m" },
+    { code: 32, key: "voltage", label: "Voltage", unit: "V" },
+    { code: 33, key: "current", label: "Current", unit: "A" },
     { code: 64, key: "throttle", label: "Throttle", unit: "" },
   ],
   load_cell_profiles: [
@@ -34,9 +36,10 @@ const reference: Reference = {
     { id: "s_type", label: "S-type", sensitivity_mv_v: 2 },
   ],
   setup_options: {
-    motor_type: ["outrunner", "inrunner"], propeller_material: ["carbon fibre", "plastic", "wood"],
-    propeller_direction: ["CW", "CCW"], propeller_blades: [2, 3], esc_protocol: ["PWM", "DShot300"],
-    battery_chemistry: ["LiPo", "Li-ion", "LiHV", "bench supply"], battery_cells: [4, 6],
+    motor_type: ["outrunner", "inrunner"], propeller_material: ["carbon fibre", "plastic", "wood", "carbon-nylon"],
+    propeller_direction: ["CW", "CCW"], propeller_blades: [2, 3, 4],
+    esc_protocol: ["PWM", "OneShot125", "DShot150", "DShot300", "DShot600"],
+    battery_chemistry: ["LiPo", "Li-ion", "LiHV", "bench supply"], battery_cells: [3, 4, 6, 8, 12, 14],
   },
   default_settings: settings, data_dir: "Documents/ThrustBench (browser mock)", app_version: "1.3.4-mock", protocol_version: 2,
 };
@@ -47,6 +50,10 @@ function channel(id: number, sensor_type: number, unit: number, scale: number, n
 
 const channels = [
   channel(1, 1, 1, THRUST_SCALE, "thrust"), channel(2, 2, 2, THRUST_SCALE / 0.04, "torque"),
+  // Named like the real PM03D firmware ("V-228"/"I-228", the chip suffix `parsePowerMonitorName`
+  // expects), so the mock exercises the same channel-naming and battery-indicator code paths as
+  // the real backend instead of only the load cells and throttle feedback.
+  channel(3, 32, 0, 1, "V-228"), channel(4, 33, 0, 1, "I-228"),
   channel(16, 64, 7, 10000, "throttle"), channel(17, 64, 7, 10000, "thrott2"),
 ];
 const globals: Record<string, number> = { pwm_min_us: 1000, pwm_max_us: 2000, pwm_freq_hz: 50, watchdog_ms: 300, throttle_max: 6000, slew_per_sec: 5000, rate_pin: 255, rate_sps: 80, disarmed_output: 0, device_uid: 0x53494d31 };
@@ -86,7 +93,7 @@ function snapshot(): BenchSnapshot {
     channels: connected ? channels : [],
     status: connected ? {
       actuator, streaming: true, config_dirty: false, defaults_loaded: false, tx_overflow: false,
-      pm_present: false, estop_loop_open: false,
+      pm_present: true, estop_loop_open: false,
       throttle: applied, pulse_us: Math.round(1000 + 1000 * applied),
       throttle2: applied2, pulse_us2: Math.round(1000 + 1000 * applied2),
       tx_dropped: 0, crc_errors: 0, loop_max_us: 180, watchdog_trips: 0, estop_cause: null,
@@ -393,6 +400,12 @@ function tick() {
     batch.push(toSample(0, clock), toSample(1, clock + 0.006));
     if (actuator === "armed" && i % 2 === 0) batch.push({ channel: 16, t: clock, raw: Math.round(applied * 10000), value: applied });
   }
+  // 6S pack sagging a little under load, the PM03D's own update rate (slower than the
+  // load cells): one sample per `tick()` call is enough to make the battery indicator
+  // and current tare exercisable in the mock.
+  const current = Math.max(0, applied) * 28 + noise() / 300;
+  const voltage = 22.2 - current * 0.018 + noise() / 1200;
+  batch.push({ channel: 3, t: clock, raw: 0, value: voltage }, { channel: 4, t: clock, raw: 0, value: current });
   recording?.samples.push(...batch);
   emit({ type: "samples", payload: batch });
   if (++ticks % 4 === 0) emit({ type: "snapshot", payload: snapshot() });

@@ -160,6 +160,14 @@ tests run from eased **test profiles** (levels, transitions, pauses and ramps) b
 | <img src="docs/images/ui_monitor_real.png" width="420"> | <img src="docs/images/ui_compare.png" width="420"> |
 | <img src="docs/images/ui_monitor.png" width="420"> | <img src="docs/images/ui_analysis.png" width="420"> |
 
+| Device (load cells, calibration, safety) | Recordings (replay) |
+|---|---|
+| <img src="docs/images/ui_device.png" width="420"> | <img src="docs/images/ui_recording.png" width="420"> |
+
+| Settings | Test setup form |
+|---|---|
+| <img src="docs/images/ui_settings.png" width="420"> | <img src="docs/images/ui_setup.png" width="420"> |
+
 Figures are generated from the sources in [`docs/images/src/`](docs/images/src/); labels are in Spanish, as in the
 manual.
 

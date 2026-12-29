@@ -16,13 +16,14 @@ module.exports = (h) => {
     '**Paro físico y módulo de potencia.** Comprobar que el paro físico está liberado y al alcance, y que con la batería conectada la aplicación muestra tensión y corriente.',
     '**Perfil.** Revisar o preparar el perfil de prueba en el panel «Perfil de prueba» ({sec:perfiles}).',
   ]);
+  h.Fig('ui-settings', 'ui_settings.png', 'Vista «Ajustes»: idioma y tema de la interfaz, límites de seguridad de la aplicación y cortes por empuje, torque, corriente y tensión.', 0.7);
   h.H2('Adquisición de datos', 'adquisicion');
   h.P('Al pulsar «Iniciar grabación…» se abre el formulario del montaje (Figura {fig:ui-setup}). Se completa con la información disponible: motor, hélice, ESC, batería, operador, temperatura, altitud y notas. Ningún campo es obligatorio, pero la temperatura y la altitud son necesarias para normalizar por [[densidad|def-densidad]] y los datos de la hélice para calcular coeficientes. En «Notas» conviene indicar la posición de la celda de torque, la configuración de la hélice y los resultados de la verificación rápida. El formulario recuerda el último montaje.');
   h.Fig('ui-setup', 'ui_setup.png', 'Formulario del montaje del ensayo, guardado como *setup.json* junto con los datos.', 0.82, 260);
   h.P('Con la grabación en curso, el ensayo puede conducirse de dos maneras:');
   h.B([
     '**Perfil de prueba (recomendado).** Armar con «Armar…» y la confirmación correspondiente y pulsar «Ejecutar» en el panel «Perfil de prueba». La aplicación aplica el perfil a uno o dos ESC, registra el inicio de cada segmento y las ventanas de medición, y con el zumbador cableado emite una cuenta regresiva de tres pitidos ({sec:perfiles}).',
-    '**Consigna manual.** Ajustar la consigna con el deslizador o los botones de ±1 % y ±5 %, útil para comprobaciones breves. El acelerador aplicado nunca supera el techo ni sube más rápido que el límite de subida ({sec:estados}).',
+    '**Consigna manual.** Ajustar la consigna con el deslizador, útil para comprobaciones breves; el botón junto a él la vuelve a 0 % y aborta el perfil en curso si hay uno. El acelerador aplicado nunca supera el techo ni sube más rápido que el límite de subida ({sec:estados}).',
   ]);
   h.Fig('ui-monitor', 'ui_monitor.png', 'Vista «Monitor» con la salida armada al 30 %: lecturas de empuje, torque y acelerador con líneas de referencia del límite de seguridad y del máximo de la celda.', 0.7);
   h.P('Durante la grabación la barra superior muestra el tiempo transcurrido y el panel de grabación el número de filas escritas y la carpeta de destino. Las alarmas, las taras y los paros se registran como eventos dentro de la grabación. Al finalizar, se lleva el acelerador a cero, se desarma y se pulsa «Detener grabación», que pide confirmación y advierte si la salida sigue armada. Ante cualquier anomalía se sigue {ver:emergencia}.');

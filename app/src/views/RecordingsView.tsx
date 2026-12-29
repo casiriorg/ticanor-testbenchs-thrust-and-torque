@@ -11,7 +11,7 @@ import { api, errorMessage } from "../services/backend";
 import type { ChannelSeries, CurvePoint, RecordingData, RecordingSummary, Stats } from "../services/types";
 import { useBench } from "../stores/benchStore";
 import { buildRecordingPdf, type ChartImage } from "../utils/pdf";
-import { channelDisplay, formatDuration, prettyChannelName } from "../utils/units";
+import { channelDisplay, formatDateTime, formatDuration, prettyChannelName } from "../utils/units";
 
 const CHANNEL_COLORS: Record<string, string> = { thrust: "#3cb8c6", torque: "#f58518", throttle: "#b279a2" };
 /** Sensor type codes for the MPU6050/MPU9250/MPU9255 acceleration axes (`sensor_catalog` in defaults.json). */
@@ -175,7 +175,7 @@ function Detail({ loaded }: { loaded: Loaded }) {
         title={label({ motor: [data.setup.motor.brand, data.setup.motor.model].filter(Boolean).join(" "), propeller: data.setup.propeller.brand, id: data.meta.id })}
         aside={
           <span className="muted small">
-            {new Date(data.meta.started_at).toLocaleString()} · {formatDuration(duration)}
+            {formatDateTime(data.meta.started_at)} · {formatDuration(duration)}
             {data.meta.state !== "complete" && <> · <span className={`chip ${data.meta.state === "recording" ? "rec" : "warn"}`}>{t(`state.${data.meta.state}`)}</span></>}
           </span>
         }
@@ -411,7 +411,7 @@ export function RecordingsView() {
                   <strong>{label(r)}</strong>
                   {r.profile && r.profile.segments.length > 0 && <ProfileSparkline segments={r.profile.segments} title={r.profile.name} />}
                 </span>
-                <span>{new Date(r.started_at).toLocaleString()} · {formatDuration(r.duration_s)}{r.state !== "complete" ? ` · ${t(`state.${r.state}`)}` : ""}</span>
+                <span>{formatDateTime(r.started_at)} · {formatDuration(r.duration_s)}{r.state !== "complete" ? ` · ${t(`state.${r.state}`)}` : ""}</span>
                 {r.notes && <span className="muted">{r.notes}</span>}
               </button>
               <button

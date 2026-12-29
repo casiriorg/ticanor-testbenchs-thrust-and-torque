@@ -9,7 +9,7 @@ import { api } from "../services/backend";
 import type { AppSettings, CalFit, ChannelDescriptor } from "../services/types";
 import { CHANNEL_FIELD, SENSOR } from "../services/types";
 import { useBench } from "../stores/benchStore";
-import { prettyChannelName } from "../utils/units";
+import { formatDate, formatDateTime, prettyChannelName } from "../utils/units";
 
 type GlobalField = { name: string; percent?: boolean; choices?: { value: number; key: string }[]; rateOptions?: boolean; info?: string };
 
@@ -81,7 +81,7 @@ function ChannelRow({ channel }: { channel: ChannelDescriptor }) {
       <td><input type="checkbox" aria-label={t("device.invert")} checked={channel.invert} onChange={(e) => set(CHANNEL_FIELD.invert, e.target.checked ? 1 : 0)} /></td>
       <td className="n mono">{channel.offset}</td>
       <td className="n mono">{channel.scale.toFixed(1)}</td>
-      <td>{channel.calibrated ? new Date(channel.cal_time * 1000).toLocaleDateString() : <em className="warn">{t("device.nominal")}</em>}</td>
+      <td>{channel.calibrated ? formatDate(channel.cal_time * 1000) : <em className="warn">{t("device.nominal")}</em>}</td>
       <td>
         <div className="row tight">
           <select aria-label={t("device.cellType")} title={t("device.cellType")} value={profileId} onChange={(e) => setProfileId(e.target.value)}>
@@ -184,7 +184,7 @@ function LastCheck({ channelId }: { channelId: number }) {
   if (!result) return null;
   return (
     <p className={`small ${result.pass ? "ok" : "warn"}`}>
-      {t("check.open")}: {new Date(result.time).toLocaleString()} · {t("check.difference")} <strong>{result.difference_pct.toFixed(2)} %</strong>
+      {t("check.open")}: {formatDateTime(result.time)} · {t("check.difference")} <strong>{result.difference_pct.toFixed(2)} %</strong>
       {" "}(<strong>{result.pass ? t("check.pass") : t("check.fail")}</strong>)
     </p>
   );
@@ -301,7 +301,7 @@ function Calibration({ channels }: { channels: ChannelDescriptor[] }) {
       <p className="muted small">
         {t("device.currentCal")}:{" "}
         {channel.calibrated ? (
-          <>{t("device.scale")} <strong>{channel.scale.toFixed(1)}</strong> · {t("device.offset")} <strong>{channel.offset}</strong> · {new Date(channel.cal_time * 1000).toLocaleDateString()}</>
+          <>{t("device.scale")} <strong>{channel.scale.toFixed(1)}</strong> · {t("device.offset")} <strong>{channel.offset}</strong> · {formatDate(channel.cal_time * 1000)}</>
         ) : (
           <em className="warn">{t("device.nominal")}</em>
         )}

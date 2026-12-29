@@ -50,7 +50,7 @@
       "desc": "You drive the ESC with a servo tester or radio. The application only measures and records."
     },
     "unavailable": "Not available",
-    "experimental": "Experimental — not yet validated on hardware",
+    "experimental": "Experimental: not yet validated on hardware",
     "notChosen": "Throttle mode not chosen"
   },
   "actuator": {

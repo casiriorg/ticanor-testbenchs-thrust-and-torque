@@ -85,8 +85,8 @@ showing the output as armed and the commanded throttle unchanged. The rule is:
 3. Only then twist the button free. Releasing it while armed would restore the pulses at the commanded throttle.
 
 The app shows this rule in the arming dialog and in the Monitor help. When the next board adds the sense line
-(`docs/pending/estop-sense.md`), the firmware latches its emergency stop as soon as the loop opens, and step 2
-happens by itself.
+(`docs/hardware.md`), the firmware latches its emergency stop as soon as the loop opens, and step 2 happens by
+itself.
 
 ## What is tested
 

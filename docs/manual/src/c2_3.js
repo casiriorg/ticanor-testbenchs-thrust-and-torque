@@ -290,6 +290,7 @@ module.exports = (h) => {
     'Almacenar a tensión de almacenamiento (alrededor de 3,8 V por celda) en bolsa o caja ignífuga.',
     'No usar baterías hinchadas, golpeadas o con cables dañados; desecharlas según la normativa local.',
     'No descargar por debajo de la tensión mínima del fabricante: vigilar la tensión en la vista «Monitor» y configurar el corte por tensión mínima ({sec:capas}). Sin batería conectada el PM03D no mide, por lo que la tensión de almacenamiento se comprueba con el cargador o un monitor externo.',
+    'La vista «Monitor» estima junto a la tensión el porcentaje de carga restante, a partir de la química y el número de celdas elegidos en los menús desplegables de ese mismo indicador. Conviene elegir el número de celdas real en vez de dejarlo en «Auto»: adivinarlo solo a partir de la tensión puede acertar con un número de celdas equivocado cuando la batería está baja de carga.',
   ]);
 
   h.H1('Cuidados del equipo', 'cuidados');
